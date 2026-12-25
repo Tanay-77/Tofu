@@ -1,0 +1,38 @@
+# Tofu
+
+You ask. Tofu calls.
+
+Stage 01 is a local draft preview. Type a request or pick an example, choose a preferred call language, then press the arrow. The language selection labels the draft. No translation, audio capture, business search, calls or bookings happen. Reloading clears the draft.
+
+## Windows PowerShell
+
+Use Node.js 24 LTS, npm 11 and Microsoft Edge for the smoke test. From the project root, run the following commands. Using npm.cmd works even when PowerShell blocks npm.ps1.
+
+```powershell
+node --version
+npm.cmd --version
+$env:NEXT_TELEMETRY_DISABLED = '1'
+npm.cmd ci --no-audit --no-fund
+npm.cmd run dev
+```
+
+Open [localhost on port 3000](http://localhost:3000). Stop the development server with Ctrl+C before running the checks. Use npm ci to install the versions in package-lock.json. Installation needs registry access unless the packages are already cached.
+
+## Checks and local production preview
+
+```powershell
+$env:NEXT_TELEMETRY_DISABLED = '1'
+npm.cmd run lint
+npm.cmd run type-check
+npm.cmd test
+npm.cmd run build
+npm.cmd start
+```
+
+The smoke test starts its own Next.js server at 127.0.0.1 on port 3197. It exercises desktop and mobile viewports, checks disabled controls, selects a sample, previews Marathi text, verifies keyboard focus and checks that a reload clears the draft. It blocks off-origin page requests and fails if it sees one. On Windows it uses installed Edge. To use installed Chrome, set `$env:TOFU_BROWSER = 'chrome'` before running the test.
+
+## Configuration
+
+No environment file or credentials are required. The optional .env.example lists blank settings. Local .env files are ignored. Only empty or demo TOFU_MODE and empty or false TOFU_LIVE_CALLS_ENABLED are accepted. Provider settings are unused. Keep future clients in src/server/providers and never expose keys in browser code.
+
+See [product](PRODUCT.md), [architecture](ARCHITECTURE.md), [roadmap](TASKS.md) and [engineering conventions](AGENTS.md).

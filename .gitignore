@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+*.pem
+*.key
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+*.log
+.vercel/

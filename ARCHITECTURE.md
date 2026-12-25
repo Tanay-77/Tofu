@@ -1,0 +1,99 @@
+# Tofu architecture proposal
+
+Stage 01 runs locally with a draft preview. The provider integrations, durable storage and calling workflow below are planned.
+
+## One application, replaceable providers
+
+Use a Next.js App Router application with strict TypeScript. Server Components read task snapshots. Client Components handle brief edits, selection, confirmation and progress. Route Handlers validate commands, authorize access and stream updates. Keep provider SDKs and credentials inside server-only modules.
+
+Start with one deployable application. A single orchestrator owns task transitions. Add a durable worker before enabling outbound calls so a disconnected browser or timed-out request cannot cause a second dial.
+
+| Boundary | Responsibility | Demo → live |
+| --- | --- | --- |
+| Reasoning | Turn a request into constraints, preferences, missing details and a question plan. Validate extracted answers against a schema. | Scripted printer scenario → Sarvam AI chat |
+| Discovery | Search by category and area, deduplicate and return candidates with source references. | Fictional fixtures → Google Places API (New) or another directory |
+| Telephony | Accept an authorized attempt, report status and normalize outcomes. Keep provider-specific identifiers internal. | Scripted events → Sarvam Voice Agents after verification |
+| Comparison | Apply hard constraints, sort comparable offers by user priorities and explain exclusions. | Same deterministic TypeScript rules in both modes |
+| Repository | Save task state, approvals, attempts, observations and ordered events. | Session-scoped memory → Supabase PostgreSQL |
+
+Provider outputs are untrusted data. Only the orchestrator can authorize side effects. Keep model output separate from executable commands.
+
+## Proposed folder structure
+
+```text
+src/
+  app/
+    layout.tsx
+    page.tsx
+    tasks/[taskId]/page.tsx
+    api/tasks/                   # Tofu command and event Route Handlers
+  components/
+    ui/                          # selected shadcn/ui primitives
+    tasks/                       # brief, shortlist, timeline, comparison
+  domain/                        # schemas, state transitions, ranking rules
+  server/
+    config/                      # validated server environment and provider selection
+    services/                    # orchestration, consent checks, comparison
+    providers/
+      reasoning/
+      discovery/
+      telephony/
+    repositories/                # memory and Postgres implementations
+    events/                      # ordered event log and SSE delivery
+    workers/                     # later, durable dispatch and reconciliation
+  demo/                          # fictional fixtures and deterministic scenarios
+supabase/migrations/             # schema, constraints and RLS policies
+tests/
+  unit/
+  integration/
+  e2e/
+```
+
+These are proposed internal paths. External API contracts must come from current provider documentation.
+
+## Task lifecycle and evidence
+
+1. Save the request, owner, immutable mode, local time zone and versioned brief. Move from draft to clarification if necessary, then discovery and review.
+2. Review the recipients and question plan. Only an explicit action can move review to running. Store the approved revision. Edits invalidate approval.
+3. Track each attempt independently as queued, in progress, answered, unanswered, declined, failed or cancelled. Stop cancels pending work. Report active attempts honestly until a terminal outcome is known.
+4. Record observations with field, original answer or permitted evidence reference, normalized value, source, timestamp and certainty. Store money in integer paise. Keep unknown tax, stock or fees distinct from zero. Preserve conflicting answers for review.
+5. Group confirmed matches, unresolved candidates and exclusions. Compare only equivalent terms. Return partial results when calls fail. Finish with a recommendation or a clear reason none qualifies.
+
+Proposed tables are tasks, candidates, consent_records, approvals, call_attempts, observations and task_events. Use foreign keys, unique attempt identifiers and unique per-task event sequence numbers. Commit state changes and events together. Restrict user data by owner with Row Level Security (RLS). Reserve consent and dispatch writes for trusted server processes. Use separate demo and live stores. Memory resets on process restart.
+
+Use Server-Sent Events (SSE) because progress flows from server to browser. Mutations use ordinary authenticated requests. Authorize each stream, replay from the last event ID and reload a snapshot on gaps. Opening or reconnecting a stream must never start work.
+
+## Live calling boundary
+
+- Default to demo with no external traffic. Reject invalid configuration. Development, previews and automated tests must never load a dial-capable adapter. Use separate deployment credentials and deny telephony egress there.
+- Require a separately enabled production deployment, authenticated owner, explicit unexpired approval tied to the task revision, purpose and selected destinations, and independent evidence of current recipient consent and eligibility. A directory listing grants no permission.
+- Recheck every gate immediately before dispatch, including revocations, suppression, allowed hours and limits. Skip on missing evidence. Bind the destination to the consent record. A changed number needs fresh review.
+- Claim each attempt atomically. Deduplicate provider events and verify their authenticity using documented mechanisms. Reconcile ambiguous delivery before any further action. Never automatically redial. Honor opt-outs immediately.
+- Minimize disclosed information. Keep raw audio and full transcripts out of application storage by default. Review provider retention and recording settings before live use. Redact sensitive logs.
+- No booking or purchase tool in the MVP. A future transaction needs fresh explicit approval for the specific business, item or slot, final amount and terms.
+
+## Configuration and dependencies
+
+Names below are proposed server environment variables. Keep all keys out of browser bundles, responses, logs and source control. Demo requires no accounts or keys.
+
+| Stage | Required configuration |
+| --- | --- |
+| Demo | TOFU_MODE defaults to demo. Live calling defaults off. |
+| Supabase persistence | SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY used on the server with the user's session. SUPABASE_SECRET_KEY only for privileged backend jobs if needed. Keep migration credentials separate. |
+| Live reasoning | SARVAM_API_KEY with chat access and a supported model selected at integration time. |
+| Live discovery | GOOGLE_PLACES_API_KEY restricted to the enabled Places API (New) and applicable server restrictions, with billing and quotas configured. Substitute the selected provider's credentials if changed. |
+| Live voice | Provisioned Sarvam Voice Agents access, configured agent, outbound-enabled phone connection and number. Verify required identifiers, authentication and event verification credentials for the chosen integration before naming settings. Require TOFU_MODE=live and TOFU_LIVE_CALLS_ENABLED=true in addition to all dispatch checks. |
+
+**Dependency plan**
+
+- Foundation — compatible Node.js LTS and npm, next, react, react-dom, typescript, @types/node, @types/react, @types/react-dom, eslint and eslint-config-next.
+- Interface — tailwindcss, @tailwindcss/postcss, postcss, motion (import from motion/react), lucide-react and selected shadcn/ui components with their generated dependencies.
+- Boundaries — zod for runtime validation and server-only for import protection. Use native fetch and EventSource for HTTP and SSE.
+- Persistence — @supabase/supabase-js and @supabase/ssr for server sessions, plus Supabase CLI for migrations when needed.
+- Verification — vitest, @testing-library/react, jsdom and @playwright/test. Select compatible versions and commit a lockfile during scaffolding. Defer provider SDK choices until contracts are verified.
+
+## Official references and open checks
+
+- [Sarvam authentication](https://docs.sarvam.ai/api-reference/authentication) covers chat access. [Voice Agents](https://docs.sarvam.ai/voice-agents/overview) and [telephony](https://docs.sarvam.ai/voice-agents/deploy/telephony) describe channels and phone provisioning. Verify programmatic outbound dispatch, individual recipient controls, result retrieval, event authentication and account permissions before integration. Keep calling disabled if required controls are unavailable.
+- [Places quick reference](https://developers.google.com/maps/documentation/places/web-service/quick-reference) and [Places policies](https://developers.google.com/maps/documentation/places/web-service/policies) guide minimal field masks, display attribution and storage. Persist place IDs and independently collected evidence. Avoid caching restricted directory content.
+- [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) explains key privileges. Elevated keys bypass RLS, so privileged jobs must enforce authorization independently.

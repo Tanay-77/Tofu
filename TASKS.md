@@ -1,0 +1,49 @@
+# Tofu staged roadmap
+
+Work one stage at a time. Wait for the user to request the next stage before proceeding.
+
+## 0 · Planning
+
+- [x] Inspect the workspace and document the product, boundaries, proposed folders, dependencies, credentials and engineering rules.
+
+## 1 · Foundation
+
+- [x] Scaffold Next.js App Router with strict TypeScript, Tailwind, linting and a lockfile. Establish the proposed module boundaries as needed.
+- [x] Add a responsive shell, accessible primitives, reduced-motion support and a persistent demo indicator.
+- [x] Validate server configuration. Enforce demo-only development and tests with no provider credentials or external traffic.
+- [x] Verify lint, type checking, tests and production build from a clean install. Confirm no keys reach client output.
+
+## 2 · Printer request and review
+
+- [ ] Define brief, candidate, question plan and approval schemas. Implement fixture-backed reasoning and discovery.
+- [ ] Support the Jalgaon example, clarify missing model or city and show an editable shortlist. Explain unsupported requests.
+- [ ] Verify that editing the brief invalidates prior approval and an empty selection cannot start.
+
+## 3 · Simulated calls and comparison
+
+- [ ] Add deterministic call events, an in-memory repository, session ownership and SSE replay. Include multilingual follow-ups, unanswered calls and cancellation.
+- [ ] Build the comparison and evidence view. Cover tax ambiguity, mismatched models, unavailable stock, tied prices and no qualifying offers.
+- [ ] Run a mobile browser walkthrough from request to recommendation. Verify refresh, duplicate start, stream reconnect and zero external calls. This is the hackathon demo milestone.
+
+## 4 · Durable storage and access control
+
+- [ ] Review Supabase docs. Add migrations, server-managed sessions, ownership policies and transactional event persistence in an isolated environment.
+- [ ] Test cross-user denial, privileged write restrictions, restart recovery, duplicate events and retention rules.
+
+## 5 · Live research with dialing disabled
+
+- [ ] Recheck official Sarvam chat and discovery provider contracts. Record access requirements, costs, quotas, attribution and permitted storage.
+- [ ] Add server adapters with schema validation, timeouts and explicit failure states. Keep research provenance visible. Never silently substitute fixtures.
+- [ ] Test with recorded synthetic responses, including malformed answers and rate limits. Verify research cannot enqueue calls.
+
+## 6 · Production voice readiness
+
+- [ ] Verify Sarvam outbound capabilities, language support, account provisioning, event security, cancellation and reconciliation. Review consent, privacy and applicable calling requirements.
+- [ ] Implement the production-only worker, scoped approval, consent registry, suppression, limits, audit trail and emergency disable switch.
+- [ ] Use fakes to test revoked consent, changed recipients, expired approval, duplicate dispatch, opt-out, forged events and uncertain delivery. Prove development and CI cannot dial.
+- [ ] Keep production disabled pending a separate authorized rollout. Every live call still requires explicit user approval and an eligible, consenting recipient.
+
+## Later
+
+- [ ] Add PG, gym and court-specific fields, time handling and ranking tests.
+- [ ] Design a separate transaction review and confirmation flow before enabling any booking or purchase.
