@@ -1,6 +1,6 @@
 # Tofu architecture proposal
 
-Stage 02 runs a local simulation in browser memory. The provider integrations, durable storage and calling workflow below are planned.
+Stage 02 runs a local simulation in browser memory. Stage 03 adds optional server-side reasoning. Discovery, durable storage and calling remain planned.
 
 ## One application, replaceable providers
 
@@ -58,6 +58,16 @@ The shared contracts and pure transition function live in `src/domain/task.ts`. 
 `src/demo/scenarios.ts` matches supported requests and provides fictional recipients, questions and structured outcomes. The React controller schedules one local timer at a time. Cleanup stops pending timers and the reducer rejects stale attempt IDs, including after reset. Only demo approvals are accepted. Live authorization and trusted provider events belong on the server in a later stage.
 
 A run stays running while work remains. All complete replies produce completed, any replies with gaps or unanswered attempts produce partial, and zero replies produce failed. Cancellation preserves collected evidence. Editing returns to clarification and removes prior approval and attempts.
+
+## Stage 03 planning
+
+Typed requests go to the stateless `POST /api/plan` handler. Zod checks each command, the complete extraction and the resulting enquiry. Only the browser retains a validated draft. There are no shared records, action tools, discovery requests or dispatch paths. The server recomputes questions and missing fields on edits. A failed extraction keeps the last valid draft and opens manual editing.
+
+The default fixture handles common English, Hindi, Marathi and mixed phrases with limited patterns. Dates use the supplied IANA zone. A weekday means its next occurrence, including seven days ahead when today matches. Ambiguous slot times require clarification. The initial contact limit is three, editable from one to ten. A response language is a preference. The review interface remains English.
+
+Verified 2026-12-26 against [Sarvam chat](https://docs.sarvam.ai/api/token-factory/chat-completions), the [V2 contract](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) and [authentication](https://docs.sarvam.ai/api-reference/authentication). V2 supports `sarvam-105b` and `sarvam-105b-conversations` among other models. The optional adapter uses `sarvam-105b` and JSON mode at `POST https://api.sarvam.ai/v2/chat/completions`. Generate a dashboard API key with chat access and supply it via the server secret `SARVAM_API_KEY` for the `api-subscription-key` header. Only the current utterance and pending field accompany static instructions and schema. A single completed choice with JSON message content is required. No tools or retries are configured.
+
+Keep credentials out of development, tests and previews. Use `TOFU_PLANNER=sarvam` only in a private production deployment with access controls and usage limits. This endpoint has no user accounts or billing controls. Keep demo mode enabled and live calls disabled. Missing credentials or unsupported configuration lead to manual review. Never enable external reasoning for sensitive input.
 
 ## Task lifecycle and evidence
 

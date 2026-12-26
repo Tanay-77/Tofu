@@ -27,13 +27,7 @@ test("simulate a local request without contacting a provider", async ({ page, ba
   await expect(draft).toHaveValue(/gym/);
   await draft.fill("जवळचे जिम शोधा");
   await page.getByRole("combobox").selectOption({ label: "मराठी" });
-  await send.click();
-  await expect(dialog).toContainText("Choose a sample");
-  await page.getByRole("button", { name: "Close" }).click();
-  await expect(send).toBeFocused();
-  await expect(draft).toHaveValue("जवळचे जिम शोधा");
-  await send.click();
-  await dialog.getByText(/Epson/).click();
+  await page.getByText("Check stock").click();
   await send.click();
   await expect(page.getByText(/Preferred language/)).toContainText("मराठी");
   const review = page.getByRole("button", { name: "Review plan" });
@@ -76,4 +70,33 @@ test("simulate a local request without contacting a provider", async ({ page, ba
   await page.reload();
   await expect(draft).toHaveValue("");
   expect(external).toEqual([]);
+});
+
+test("plan one enquiry and correct the window", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Your request").fill("Kal subah slot hai kya, check kar do.");
+  await page.getByLabel("Continue with request").click();
+  await page.getByLabel(/Which service/).fill("Dr Mehta");
+  await page.getByText("Update plan").click();
+  await page.getByLabel(/What time/).fill("Actually Friday, after six in the evening");
+  await page.getByText("Update plan").click();
+  await expect(page.getByText(/after 18:00/)).toBeVisible();
+  await expect(page.getByText(/availability · Dr Mehta/)).toBeVisible();
+  await page.getByText("Edit details").click();
+  await page.getByLabel("City or area").fill("Pune");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByText("Save details").click();
+  await expect(page.getByText(/Pune · Up to/)).toBeVisible();
+});
+
+test("invalid response preserves the request and allows manual recovery", async ({ page }) => {
+  await page.route("**/api/plan", route => route.fulfill({ json: { allowedActions: ["buy"] } }), { times: 1 });
+  await page.goto("/");
+  await page.getByLabel("Your request").fill("Find a tailor");
+  await page.getByLabel("Continue with request").click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByText("Find a tailor")).toBeVisible();
+  await page.getByLabel("Looking for").fill("Tailor");
+  await page.getByText("Save details").click();
+  await expect(page.getByText(/Edited by you/)).toBeVisible();
 });

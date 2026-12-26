@@ -20,7 +20,13 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 - [x] Simulate progress, compare labelled replies, keep partial answers, cancel and reset.
 - [x] Test duplicate commands, stale events, invalid transitions, restart, partial outcomes and desktop and mobile journeys.
 
-## 3 · Streaming and deeper comparison
+## 3 · Enquiry planning
+
+- [x] Validate enquiry-only plans and corrections with Zod, default to deterministic fixtures and document optional server-side Sarvam chat.
+- [x] Review local dates, clarify missing details one at a time and allow manual editing after invalid output.
+- [x] Verify mixed languages, conflicts, untrusted data and failure handling with synthetic responses and desktop and mobile journeys.
+
+### Pending streaming and deeper comparison
 
 - [ ] Move local events to a session-owned repository with SSE replay. Include multilingual follow-ups and preserve cancellation.
 - [ ] Extend the comparison and evidence view. Cover tax ambiguity, mismatched models, unavailable stock, tied prices and no qualifying offers.

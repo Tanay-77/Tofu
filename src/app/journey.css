@@ -75,3 +75,14 @@ progress::-moz-progress-bar { background: var(--color-violet); }
   .progress-panel:has(button) strong { animation: pulse-text 1.5s ease-in-out infinite alternate; }
   @keyframes pulse-text { to { color: #6531e6; } }
 }
+
+.enquiry :is(input:not([type=checkbox]), select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  margin-top: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+}
+.enquiry label { min-width: 0; }

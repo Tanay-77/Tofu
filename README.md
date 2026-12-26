@@ -2,7 +2,9 @@
 
 You ask. Tofu calls.
 
-Stage 02 runs entirely in browser memory. Choose a sample or type a supported request, confirm its requirements, inspect the questions and select fictional businesses. Press **Approve & start simulation** to run the plan. Only the selected businesses take part. Cancel pending work to keep collected replies, edit the requirements to clear approval and results, or reset to start over. Reloading clears the task.
+Stage 03 turns typed requests into editable enquiry plans. Try “Kal subah slot hai kya, check kar do.” Answer “Dr Mehta”, then “Actually Friday, after six in the evening”. Check the date and local time and add the area. Use **Edit details** for anything the demo rules missed. Plans stay in page memory and cannot start calls.
+
+The Stage 02 simulations run separately in browser memory. Choose a sample, confirm its requirements, inspect the questions and select fictional businesses. Press **Approve & start simulation** to run the plan. Only the selected businesses take part. Cancel pending work to keep collected replies, edit the requirements to clear approval and results, or reset to start over. Reloading clears the task.
 
 | Sample | Requirement to clarify | Incomplete reply |
 | --- | --- | --- |
@@ -10,7 +12,7 @@ Stage 02 runs entirely in browser memory. Choose a sample or type a supported re
 | Badminton tomorrow at 7 PM | Court duration | Racket inclusion |
 | Early-opening gym | Membership term | Pause policy |
 
-Each sample has a complete response, an incomplete response and an unanswered attempt, in that order. Try selecting only the first or last business to see completed or failed outcomes. The default selection produces partial results. Unsupported text opens a sample picker. Language is a recorded preference and simulated replies are written in English. Locations and businesses are illustrative. No provider credentials, location access, calling services, audio recording or bookings are involved.
+Each sample has a complete response, an incomplete response and an unanswered attempt, in that order. Try selecting only the first or last business to see completed or failed outcomes. The default selection produces partial results. Language is a recorded preference and simulated replies are written in English. Locations and businesses are illustrative. No provider credentials, location access, calling services, audio recording or bookings are involved.
 
 ## Windows PowerShell
 
@@ -37,10 +39,10 @@ npm.cmd run build
 npm.cmd start
 ```
 
-The suite tests the state machine and starts its own Next.js server at 127.0.0.1 on port 3197. It exercises desktop and mobile viewports, checks an unsupported request, compares simulated results, edits and cancels a run, restarts with another sample and verifies that refreshing clears the task. It blocks off-origin page requests and fails if it sees one. On Windows it uses installed Edge. To use installed Chrome, set `$env:TOFU_BROWSER = 'chrome'` before running the test.
+The suite tests the state machine and starts its own Next.js server at 127.0.0.1 on port 3197. It exercises desktop and mobile viewports, checks corrections and manual recovery, compares simulated results, edits and cancels a run, restarts with another sample and verifies that refreshing clears the task. It blocks off-origin page requests and fails if it sees one. On Windows it uses installed Edge. To use installed Chrome, set `$env:TOFU_BROWSER = 'chrome'` before running the test.
 
 ## Configuration
 
-No environment file or credentials are required. The optional .env.example lists blank settings. Local .env files are ignored. Only empty or demo TOFU_MODE and empty or false TOFU_LIVE_CALLS_ENABLED are accepted. Provider settings are unused. Keep future clients in src/server/providers and never expose keys in browser code.
+No environment file or credentials are required. The optional .env.example lists blank settings. Local .env files are ignored. Only empty or demo TOFU_MODE and empty or false TOFU_LIVE_CALLS_ENABLED are accepted. Leave TOFU_PLANNER blank or set it to fixture for local use. See [planning configuration](ARCHITECTURE.md#stage-03-planning) for optional production reasoning. Keep future clients in src/server/providers and never expose keys in browser code.
 
 See [product](PRODUCT.md), [architecture](ARCHITECTURE.md), [roadmap](TASKS.md) and [engineering conventions](AGENTS.md).

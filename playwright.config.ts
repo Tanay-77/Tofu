@@ -12,13 +12,13 @@ export default defineConfig({
     serviceWorkers: "block",
   },
   projects: [
-    { name: "domain", testMatch: "**/task.spec.ts" },
+    { name: "domain", testMatch: ["**/task.spec.ts", "**/planning.spec.ts"] },
     { name: "desktop", testMatch: "**/home.spec.ts", use: { viewport: { width: 1440, height: 900 } } },
     { name: "mobile", testMatch: "**/home.spec.ts", use: { viewport: { width: 360, height: 800 }, hasTouch: true } },
   ],
   webServer: {
     command: "npm run dev -- --hostname 127.0.0.1 --port 3197",
     url: baseURL,
-    env: { NEXT_TELEMETRY_DISABLED: "1" },
+    env: { NEXT_TELEMETRY_DISABLED: "1", TOFU_PLANNER: "fixture", SARVAM_API_KEY: "" },
   },
 });

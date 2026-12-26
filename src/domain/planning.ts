@@ -1,0 +1,92 @@
+import { briefSchema, commandSchema, enquirySchema, extractionSchema, prompts,
+  type Brief, type Enquiry, type Extraction } from "./enquiry";
+
+export interface Planner {
+  provider: "fixture" | "sarvam";
+  extract(text: string, field?: string): Promise<unknown> | unknown;
+}
+
+function localDate(day: Extraction["day"], timeZone: string, now: Date) {
+  if (!day || day === "unclear") return null;
+  if (/^\d/.test(day)) return day;
+  // Only use UTC arithmetic on the local calendar components, including across DST.
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, month: "numeric", day: "numeric", year: "numeric" }).formatToParts(now);
+  const get = (type: string) => Number(parts.find(part => part.type === type)?.value);
+  const date = new Date(Date.UTC(get("year"), get("month") - 1, get("day")));
+  const weekday = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"].indexOf(day);
+  const offset = day === "today" ? 0 : day === "tomorrow" ? 1 : (weekday - date.getUTCDay() + 7) % 7 || 7;
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0,10);
+}
+
+function conflict(lines: string[]) {
+  let min = 0, max = Infinity;
+  for (const line of lines) {
+    const value = Number(line.replaceAll(",","").match(/\d+/)?.[0]);
+    if (/^(over|above|at least)/i.test(line)) min = Math.max(min, value + (/^at least/i.test(line) ? 0 : 1));
+    if (/^(under|below|at most)/i.test(line)) max = Math.min(max, value - (/^at most/i.test(line) ? 0 : 1));
+  }
+  return min > max;
+}
+
+export function review(brief: Brief, provider: Enquiry["provider"]): Enquiry {
+  const b = briefSchema.parse(brief);
+  const missingFields: Enquiry["missingFields"] = [];
+  if (!b.subject) missingFields.push("subject");
+  if (b.facts.category === "product" && !b.facts.model) missingFields.push("model");
+  if (conflict(b.mandatory)) missingFields.push("conflict");
+  if ((b.needsDate || b.facts.category === "court") && !b.date) missingFields.push("date");
+  if ((b.needsTime || b.facts.category === "court") && !b.timeWindow) missingFields.push("time");
+  if (!b.area) missingFields.push("area");
+  if (b.facts.category === "court" && !b.facts.duration) missingFields.push("duration");
+  const questions = {
+    product: ["Is the exact model in stock?", "What is the total price including GST?"],
+    court: ["Is the court free for the requested time?", "What is the full court fee?"],
+    housing: ["What does the rent include?", "How much is the deposit?"],
+    gym: ["When do you open?", "What does membership cost including fees?"],
+    general: [b.intent === "price" ? "What is the total cost?" :
+      b.intent === "availability" ? "Is the requested slot or item available?" : "Can you meet these requirements?"],
+  }[b.facts.category];
+  return enquirySchema.parse({ ...b, provider, missingFields, questions });
+}
+
+function mergeFacts(old: Brief["facts"] | undefined, next: Extraction["facts"]) {
+  if (!next) return old ?? { category: "general" as const, service: null };
+  if (old?.category === next.category && Object.values(next).includes(null)) return old;
+  return next;
+}
+
+export async function plan(input: unknown, adapter: Planner, now = new Date()): Promise<Enquiry> {
+  const cmd = commandSchema.parse(input);
+  if (cmd.type === "edit") return review(cmd.brief, "manual");
+  const old = cmd.type === "answer" ? cmd.previous : undefined;
+  const field = old?.missingFields[0];
+  const change = extractionSchema.parse(await adapter.extract(cmd.text, field));
+  // Preserve exact evidence. A provider cannot invent an area, name, model or unit.
+  for (const span of [change.subject, change.area, ...change.mandatory, ...change.preferences,
+    ...Object.entries(change.facts ?? {}).filter(([key]) => key !== "category").map(([, value]) => value)]) {
+    if (span && !cmd.text.includes(span)) throw new Error("Missing evidence");
+  }
+  const timezone = cmd.type === "start" ? cmd.timezone : cmd.previous.timezone;
+  const replacePrice = (field === "conflict" || /actually|instead|change/i.test(cmd.text))
+    && change.mandatory.some(s => /^(under|over|above|below|at most|at least)/i.test(s));
+  const kept = (old?.mandatory ?? []).filter(s => !replacePrice || !/^(under|over|above|below|at most|at least)/i.test(s));
+  return review({
+    originalRequest: old?.originalRequest ?? cmd.text, sourceLanguage: old?.sourceLanguage ?? change.sourceLanguage,
+    responseLanguage: change.responseLanguage ?? (cmd.type === "start" ? cmd.responseLanguage : cmd.previous.responseLanguage),
+    timezone, intent: change.intent ?? old?.intent ?? "details",
+    area: change.area ?? old?.area ?? null, subject: change.subject ?? old?.subject ?? null,
+    facts: mergeFacts(old?.facts, change.facts),
+    date: change.day ? localDate(change.day, timezone, now) : old?.date ?? null,
+    timeWindow: change.time === "unclear" ? null : change.time ?? old?.timeWindow ?? null,
+    needsTime: !!(change.slot || change.time || old?.needsTime),
+    needsDate: !!(change.slot || change.day || old?.needsDate),
+    mandatory: [...new Set([...kept, ...change.mandatory])],
+    preferences: [...new Set([...(old?.preferences ?? []), ...change.preferences])],
+    maximumContacts: change.maximumContacts ?? old?.maximumContacts ?? 3, allowedActions: ["enquiry"],
+  }, adapter.provider);
+}
+
+export function nextQuestion(plan: Enquiry) {
+  return prompts[plan.missingFields[0]];
+}
