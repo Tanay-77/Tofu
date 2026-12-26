@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("preview a local request without contacting a provider", async ({ page, baseURL }) => {
+test("simulate a local request without contacting a provider", async ({ page, baseURL }) => {
   const external: string[] = [];
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
@@ -12,7 +12,7 @@ test("preview a local request without contacting a provider", async ({ page, bas
   await expect(page.getByRole("heading", { name: "What can I take off your plate?" })).toBeVisible();
   await expect(page.getByText("Demo", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Microphone" })).toBeDisabled();
-  const send = page.getByRole("button", { name: "Send to preview" });
+  const send = page.getByRole("button", { name: "Continue with request" });
   await expect(send).toBeDisabled();
   await expect(send).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -28,11 +28,51 @@ test("preview a local request without contacting a provider", async ({ page, bas
   await draft.fill("जवळचे जिम शोधा");
   await page.getByRole("combobox").selectOption({ label: "मराठी" });
   await send.click();
-  await expect(dialog).toContainText("मराठी");
-  await expect(dialog).toContainText("जवळचे जिम शोधा");
-  await expect(dialog).toContainText("No calls made");
+  await expect(dialog).toContainText("Choose a sample");
   await page.getByRole("button", { name: "Close" }).click();
   await expect(send).toBeFocused();
+  await expect(draft).toHaveValue("जवळचे जिम शोधा");
+  await send.click();
+  await dialog.getByText(/Epson/).click();
+  await send.click();
+  await expect(page.getByText(/Preferred language/)).toContainText("मराठी");
+  const review = page.getByRole("button", { name: "Review plan" });
+  await expect(review).toBeDisabled();
+  await page.getByText("Today", { exact: true }).click();
+  await review.click();
+  await expect(page.getByText("Can I pick it up today?")).toBeVisible();
+  const start = page.getByRole("button", { name: /Approve/ });
+  const boxes = page.getByRole("checkbox");
+  for (const box of await boxes.all()) await box.uncheck();
+  await expect(start).toBeDisabled();
+  for (const box of await boxes.all()) await box.check();
+  await start.click();
+  await expect(page.getByRole("status")).toContainText("0 of 3");
+  await expect(page.getByRole("heading", { name: "Partial results" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Unknown")).toBeVisible();
+  await expect(page.getByText("unanswered")).toBeVisible();
+  await expect(page.getByText(/· Simulated$/)).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByText("Edit requirements").click();
+  await page.getByRole("button", { name: "Tomorrow" }).click();
+  await review.click();
+  await expect(page.getByText("Can I pick it up tomorrow?")).toBeVisible();
+  await boxes.last().uncheck();
+  await start.click();
+  await page.getByText("Cancel pending").click();
+  await expect(page.getByText("Simulation cancelled")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("2 cancelled");
+  await page.getByText("Reset").click();
+  await expect(draft).toHaveValue("");
+  await page.getByText("Find a court").click();
+  await send.click();
+  await page.getByRole("button", { name: "2 hours" }).click();
+  await review.click();
+  await boxes.last().uncheck();
+  await boxes.nth(1).uncheck();
+  await start.click();
+  await expect(page.getByText("Simulation complete", { exact: true })).toBeVisible();
+  await expect(page.getByText("₹1,200", { exact: true })).toBeVisible();
   await page.reload();
   await expect(draft).toHaveValue("");
   expect(external).toEqual([]);

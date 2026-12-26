@@ -13,16 +13,17 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 - [x] Validate server configuration. Enforce demo-only development and tests with no provider credentials or external traffic.
 - [x] Verify lint, type checking, tests and production build from a clean install. Confirm no keys reach client output.
 
-## 2 · Printer request and review
+## 2 · Local simulation
 
-- [ ] Define brief, candidate, question plan and approval schemas. Implement fixture-backed reasoning and discovery.
-- [ ] Support the Jalgaon example, clarify missing model or city and show an editable shortlist. Explain unsupported requests.
-- [ ] Verify that editing the brief invalidates prior approval and an empty selection cannot start.
+- [x] Define typed contracts, state transitions, approval revisions and stable IDs.
+- [x] Clarify and review printer, court and gym samples with editable requirements and recipients. Offer a sample picker for unsupported input.
+- [x] Simulate progress, compare labelled replies, keep partial answers, cancel and reset.
+- [x] Test duplicate commands, stale events, invalid transitions, restart, partial outcomes and desktop and mobile journeys.
 
-## 3 · Simulated calls and comparison
+## 3 · Streaming and deeper comparison
 
-- [ ] Add deterministic call events, an in-memory repository, session ownership and SSE replay. Include multilingual follow-ups, unanswered calls and cancellation.
-- [ ] Build the comparison and evidence view. Cover tax ambiguity, mismatched models, unavailable stock, tied prices and no qualifying offers.
+- [ ] Move local events to a session-owned repository with SSE replay. Include multilingual follow-ups and preserve cancellation.
+- [ ] Extend the comparison and evidence view. Cover tax ambiguity, mismatched models, unavailable stock, tied prices and no qualifying offers.
 - [ ] Run a mobile browser walkthrough from request to recommendation. Verify refresh, duplicate start, stream reconnect and zero external calls. This is the hackathon demo milestone.
 
 ## 4 · Durable storage and access control

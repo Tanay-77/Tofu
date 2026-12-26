@@ -20,14 +20,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
       </header>
       <main className="flex flex-1 items-center justify-center">{children}</main>
       <footer className="flex items-center justify-center gap-2 text-sm text-muted">
-        <LockKeyhole size={15} /> Your draft stays on this device
+        <LockKeyhole size={15} /> Your task stays on this device
       </footer>
       {help && (
         <Dialog title="How it works" onClose={() => setHelp(false)}>
           <ol className="list-decimal space-y-3 pl-5">
             <li>Type your request or choose an example.</li>
-            <li>Select the language you’d like Tofu to use on the call.</li>
-            <li>Press the arrow to preview your draft. Close the preview to edit it.</li>
+            <li>Confirm the details and select fictional businesses. Sample replies are in English.</li>
+            <li>Approve the simulation to compare replies. Cancel to stop pending attempts or reset to start again.</li>
           </ol>
           <p className="mt-5 font-semibold">This demo can’t record audio, search for businesses or place calls. Refreshing clears the draft.</p>
         </Dialog>

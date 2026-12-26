@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./journey.css";
 
 @theme {
   --color-ink: #211e2c;

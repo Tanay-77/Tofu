@@ -1,6 +1,6 @@
 # Tofu architecture proposal
 
-Stage 01 runs locally with a draft preview. The provider integrations, durable storage and calling workflow below are planned.
+Stage 02 runs a local simulation in browser memory. The provider integrations, durable storage and calling workflow below are planned.
 
 ## One application, replaceable providers
 
@@ -50,6 +50,14 @@ tests/
 ```
 
 These are proposed internal paths. External API contracts must come from current provider documentation.
+
+## Stage 02 implementation
+
+The shared contracts and pure transition function live in `src/domain/task.ts`. The task status describes the overall journey. Attempts have independent statuses. Invalid commands return the same state. Each task receives an ID scoped to the current browser session, and approval IDs include the revision. Attempt and offer IDs are derived from the approval and recipient. A future durable adapter must allocate globally unique task IDs.
+
+`src/demo/scenarios.ts` matches supported requests and provides fictional recipients, questions and structured outcomes. The React controller schedules one local timer at a time. Cleanup stops pending timers and the reducer rejects stale attempt IDs, including after reset. Only demo approvals are accepted. Live authorization and trusted provider events belong on the server in a later stage.
+
+A run stays running while work remains. All complete replies produce completed, any replies with gaps or unanswered attempts produce partial, and zero replies produce failed. Cancellation preserves collected evidence. Editing returns to clarification and removes prior approval and attempts.
 
 ## Task lifecycle and evidence
 
