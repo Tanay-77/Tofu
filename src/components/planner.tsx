@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { briefSchema, commandSchema, enquirySchema, prompts, type Brief, type Enquiry } from "@/domain/enquiry";
+import { ContactReview } from "./contact-review";
 import { Button } from "./ui/primitives";
 
 type Command = z.infer<typeof commandSchema>;
@@ -84,6 +85,7 @@ export function Planner({ start, reset }: { start: Start; reset: () => void }) {
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(true);
   const [editing, setEditing] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [failed, setFailed] = useState(false);
   const started = useRef(false);
   async function run(cmd: Command) {
@@ -106,6 +108,10 @@ export function Planner({ start, reset }: { start: Start; reset: () => void }) {
       void run(start);
     }
   }, [start]);
+  if (reviewing && plan) return <ContactReview plan={plan} back={area => {
+    setPlan({ ...plan, area });
+    setReviewing(false);
+  }} />;
   const time = plan?.timeWindow;
   return <section className="journey">
     <div className="flex items-center justify-between">
@@ -139,6 +145,8 @@ export function Planner({ start, reset }: { start: Start; reset: () => void }) {
         <p>Must have · {plan.mandatory.join(", ") || "None listed"}</p>
         <p>Nice to have · {plan.preferences.join(", ") || "None listed"}</p>
         <Button className="edit" disabled={busy} onClick={() => setEditing(true)}>Edit details</Button>
+        {!plan.missingFields.length && <Button className="primary" disabled={busy || !!answer.trim()}
+          onClick={() => setReviewing(true)}>Review contacts</Button>}
         <details><summary>Questions for businesses</summary>{plan.questions.map(q => <p key={q}>{q}</p>)}</details>
       </section>}
     </div>

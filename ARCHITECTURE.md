@@ -1,6 +1,6 @@
 # Tofu architecture proposal
 
-Stage 02 runs a local simulation in browser memory. Stage 03 adds optional server-side reasoning. Discovery, durable storage and calling remain planned.
+Stage 02 runs a local simulation in browser memory. Stage 03 adds optional server-side reasoning. Stage 04 adds discovery and server-owned review. Durable storage and calling remain planned.
 
 ## One application, replaceable providers
 
@@ -68,6 +68,22 @@ The default fixture handles common English, Hindi, Marathi and mixed phrases wit
 Verified 2026-12-26 against [Sarvam chat](https://docs.sarvam.ai/api/token-factory/chat-completions), the [V2 contract](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) and [authentication](https://docs.sarvam.ai/api-reference/authentication). V2 supports `sarvam-105b` and `sarvam-105b-conversations` among other models. The optional adapter uses `sarvam-105b` and JSON mode at `POST https://api.sarvam.ai/v2/chat/completions`. Generate a dashboard API key with chat access and supply it via the server secret `SARVAM_API_KEY` for the `api-subscription-key` header. Only the current utterance and pending field accompany static instructions and schema. A single completed choice with JSON message content is required. No tools or retries are configured.
 
 Keep credentials out of development, tests and previews. Use `TOFU_PLANNER=sarvam` only in a private production deployment with access controls and usage limits. This endpoint has no user accounts or billing controls. Keep demo mode enabled and live calls disabled. Missing credentials or unsupported configuration lead to manual review. Never enable external reasoning for sensitive input.
+
+## Stage 04 discovery and review
+
+The default discovery adapter uses fictional businesses without telephone numbers. Typed plans open a review via `POST /api/review`. The separate sample scenarios stay local. Third-party search is off. The optional lead adapter accepts display metadata only and assigns lead-only status. Its records never enter the participating directory.
+
+**Private pilot setup**
+
+A trusted deployment must provide HTTPS, a single server process and an out-of-band operator session. Leave all pilot settings blank for development, CI and previews. No telephony credentials are needed. For an isolated production rehearsal only, provision a random 32-byte session as 64 lowercase hex characters in a Secure, HttpOnly, SameSite=Strict, Path=/ cookie named `__Host-tofu-pilot`. Configure the SHA-256 hex digest of that cookie value as `TOFU_PILOT_SESSION_SHA256`, an offset-bearing ISO expiration as `TOFU_PILOT_EXPIRES_AT` and the absolute private JSON path as `TOFU_DIRECTORY_FILE`. Rotate the digest to revoke the operator session. This single-operator model does not implement sign-in or session issuance. Set `TOFU_TEST_PROVIDER=rehearsal` to enable the no-dial provider. It receives an opaque contact ID, approved text and a limit of one. There is no telephone transport.
+
+The directory is a server-readable JSON array outside the repository and web root. Provision it independently of search and user input. Each entry must match [the participant schema](src/domain/discovery.ts). It includes an opaque ID, business name, category, area, language, update timestamp, canonical international phone number, verification and opt-out flags, plus a nullable consent record. Each grant is scoped to automated enquiries for that entry and destination, with an evidence reference, grant and expiry timestamps and withdrawal flag. Maintain these records from a trusted consent process and replace the file atomically. [Zod E.164 validation](https://zod.dev/api#phone-numbers) checks syntax only. Identical entries collapse. Conflicting IDs or destinations are suppressed across all areas. Only the last four digits leave the server. Source and eligibility are derived on the server. Missing or unreadable data never triggers fallback to fictional records.
+
+**Approval checks**
+
+A browser has one active ten-minute review in process memory, scoped to an HttpOnly SameSite cookie and the current operator identity. A new review replaces the prior one. Entries expire logically after ten minutes and are purged on subsequent requests or restart. Changing the area or selection rotates the review ticket and advances the revision. Returning to the editor closes the review. The server builds the question list and disclosure list from validated fields and checks the selected IDs against its own shortlist. Visitor actions are limited to review and simulation.
+
+The server binds a single-use approval to the full snapshot, including owner, operator, task, revision, selection, questions, disclosures, contact limit, destination and consent record. It expires within 30 seconds. The synchronous rehearsal verifies the current operator, provider, directory and consent again and consumes the approval before handoff. There is no dispatch route. This follows [OWASP transaction authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html). A review ticket establishes that the server issued a specific review, not proof that a human read it. Durable atomic claims and real authentication infrastructure remain prerequisites for any future live deployment.
 
 ## Task lifecycle and evidence
 

@@ -35,7 +35,7 @@ test("simulate a local request without contacting a provider", async ({ page, ba
   await page.getByText("Today", { exact: true }).click();
   await review.click();
   await expect(page.getByText("Can I pick it up today?")).toBeVisible();
-  const start = page.getByRole("button", { name: /Approve/ });
+  const start = page.getByRole("button", { name: "Run simulation" });
   const boxes = page.getByRole("checkbox");
   for (const box of await boxes.all()) await box.uncheck();
   await expect(start).toBeDisabled();
@@ -99,4 +99,35 @@ test("invalid response preserves the request and allows manual recovery", async 
   await page.getByLabel("Looking for").fill("Tailor");
   await page.getByText("Save details").click();
   await expect(page.getByText(/Edited by you/)).toBeVisible();
+});
+
+test("review, narrow the selection, change area and simulate", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Your request").fill("Epson L3250 in Jalgaon");
+  await page.getByLabel("Continue with request").click();
+  await page.getByRole("button", { name: "Review contacts" }).click();
+  await expect(page.getByText("What Tofu may share")).toBeVisible();
+  await expect(page.getByText("Is the exact model in stock?")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve one test call" })).toBeDisabled();
+  const boxes = page.getByRole("checkbox");
+  await expect(boxes).toHaveCount(3);
+  await boxes.last().uncheck();
+  await expect(page.getByText(/2 selected/)).toBeVisible();
+  const area = page.getByLabel("Search area");
+  await area.fill("No such area");
+  const run = page.getByRole("button", { name: "Run simulation" });
+  await expect(run).toBeDisabled();
+  await page.getByText("Change area").click();
+  await expect(page.getByText(/No matches/)).toBeVisible();
+  await area.fill("Pune");
+  await page.getByText("Change area").click();
+  await expect(boxes).toHaveCount(3);
+  await expect(run).toBeDisabled();
+  await boxes.first().check();
+  await run.click();
+  await expect(page.getByText("Simulated replies")).toBeVisible();
+  await expect(page.locator(".reply")).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByText("Back to plan").click();
+  await expect(page.getByText(/Pune · Up to/)).toBeVisible();
 });

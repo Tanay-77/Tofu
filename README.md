@@ -2,9 +2,11 @@
 
 You ask. Tofu calls.
 
-Stage 03 turns typed requests into editable enquiry plans. Try “Kal subah slot hai kya, check kar do.” Answer “Dr Mehta”, then “Actually Friday, after six in the evening”. Check the date and local time and add the area. Use **Edit details** for anything the demo rules missed. Plans stay in page memory and cannot start calls.
+Stage 04 adds **Review contacts** to completed typed plans. Try typing “Epson L3250 in Jalgaon”. Check the exact questions and disclosures, remove a contact or change the search area, then choose **Run simulation**. Demo coverage includes Jalgaon, Pune, Mumbai, Delhi, Koramangala and Bengaluru. Visitors cannot approve test calls. No dialer is installed. See [discovery and review](ARCHITECTURE.md#stage-04-discovery-and-review) for private pilot configuration.
 
-The Stage 02 simulations run separately in browser memory. Choose a sample, confirm its requirements, inspect the questions and select fictional businesses. Press **Approve & start simulation** to run the plan. Only the selected businesses take part. Cancel pending work to keep collected replies, edit the requirements to clear approval and results, or reset to start over. Reloading clears the task.
+Stage 03 turns typed requests into editable enquiry plans. Try “Kal subah slot hai kya, check kar do.” Answer “Dr Mehta”, then “Actually Friday, after six in the evening”. Check the date and local time and add the area. Use **Edit details** for anything the demo rules missed. Drafts stay in page memory. Opening a review creates a temporary server snapshot.
+
+The Stage 02 simulations run separately in browser memory. Choose a sample, confirm its requirements, inspect the questions and select fictional businesses. Press **Run simulation** to run the plan. Only the selected businesses take part. Cancel pending work to keep collected replies, edit the requirements to clear approval and results, or reset to start over. Reloading clears the task.
 
 | Sample | Requirement to clarify | Incomplete reply |
 | --- | --- | --- |

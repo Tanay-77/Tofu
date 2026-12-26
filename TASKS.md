@@ -32,7 +32,14 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 - [ ] Extend the comparison and evidence view. Cover tax ambiguity, mismatched models, unavailable stock, tied prices and no qualifying offers.
 - [ ] Run a mobile browser walkthrough from request to recommendation. Verify refresh, duplicate start, stream reconnect and zero external calls. This is the hackathon demo milestone.
 
-## 4 · Durable storage and access control
+## 4 · Discovery and contact review
+
+- [x] Add fictional discovery, a private participating directory, masked contact cards and lead-only search contracts.
+- [x] Review selected contacts, area, questions, permitted disclosures and limits. Separate public simulation from pilot-only test approval.
+- [x] Bind short-lived approvals to server-owned reviews and revalidate before a single no-dial rehearsal.
+- [x] Test duplicate, missing and ineligible recipients, expiry, forged and replayed requests, changed selections, consent withdrawal and browser journeys.
+
+### Pending durable storage and access control
 
 - [ ] Review Supabase docs. Add migrations, server-managed sessions, ownership policies and transactional event persistence in an isolated environment.
 - [ ] Test cross-user denial, privileged write restrictions, restart recovery, duplicate events and retention rules.

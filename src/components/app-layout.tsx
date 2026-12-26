@@ -27,7 +27,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <ol className="list-decimal space-y-3 pl-5">
             <li>Type your request or choose an example.</li>
             <li>Review your enquiry or choose a sample to simulate replies from fictional businesses.</li>
-            <li>Approve the simulation to compare replies. Cancel to stop pending attempts or reset to start again.</li>
+            <li>Run the simulation to compare replies. Cancel to stop pending attempts or reset to start again.</li>
           </ol>
           <p className="mt-5 font-semibold">This demo can’t record audio, search for businesses or place calls. Refreshing clears the draft.</p>
         </Dialog>

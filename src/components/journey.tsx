@@ -151,7 +151,9 @@ export function Journey({ external }: { external: boolean }) {
             <p className="text-sm text-muted">{selected.length ? "Only selected businesses will be simulated. No real calls or bookings." : "Select at least one business to continue."}</p>
             <Button className="primary" disabled={!selected.length} onClick={() => dispatch({
               type: "approve", taskId: task.id, revision: task.revision, at: new Date().toISOString(),
-            })}>Approve &amp; start simulation</Button>
+            })}>Run simulation</Button>
+            <Button className="reset" disabled>Approve one test call</Button>
+            <p className="text-sm text-muted">Fictional contacts only. Call limit · {selected.length}. Only the requirements and questions shown here may be shared.</p>
           </section>
         )}
         {!planning && <Results task={task} />}
