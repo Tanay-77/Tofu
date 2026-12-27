@@ -24,6 +24,25 @@ In PowerShell run the following command once. Save the **first** line in a passw
 node -e "const c=require('node:crypto'),s=c.randomBytes(32).toString('hex'); console.log(s); console.log(c.createHash('sha256').update(s).digest('hex'))"
 ```
 
+### Troubleshoot sign-in
+
+The first line goes in Setup. The second goes in Vercel. Both have 64 lowercase hexadecimal characters. After five sign-in attempts, wait a full minute. The calling switches can stay off during login.
+
+If either line has been shared, use [Stop further dispatch](#stop-further-dispatch) first. Generate a new pair. Replace the Production digest, redeploy with both calling switches off and restrict access to older deployments. In the Supabase SQL editor clear any existing session before signing in again.
+
+```sql
+update tofu_private.pilot set session_hash=null, session_end=null, grant_id=null,
+  grant_start=null, grant_end=null, review=null, owner_hash=null where slot;
+```
+
+If the login screen reports a missing function, verify that the correct project has the daily migration. Run this read-only check in its SQL editor.
+
+```sql
+select to_regprocedure('public.tofu_pilot_v2(jsonb)') is not null as installed;
+```
+
+If installed is false, run the [daily migration](supabase/migrations/202612270002_daily_budget.sql). If access is denied, confirm that the secret starts with `sb_secret_` and belongs to the same project as SUPABASE_URL. Keep all secrets out of screenshots. After confirming rotation, securing older deployments and checking attempt history, the operator can restore the database switch with `update tofu_private.pilot set enabled=true where slot;` before following the regular approval process. This does not change the daily budget.
+
 ## 3. Set Vercel Production variables
 
 Use Node 24.x. Enable Vercel system environment variables. Do not override VERCEL, VERCEL_ENV, NODE_ENV or CI. Keep secrets out of Preview and Development. Mark secrets sensitive. Disable request body and header logging. Never prefix secrets with NEXT_PUBLIC_.

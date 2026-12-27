@@ -11,10 +11,10 @@ $env:TOFU_PLANNER = 'fixture'
 npm.cmd run dev
 ```
 
-1. Open [localhost](http://localhost:3000). Use localhost on the same device or HTTPS. An ordinary HTTP LAN address cannot normally access the microphone. Verify **Demo**, **Simulated calls only** and **Mock transcription**.
-2. Pick Marathi for the business conversation. Click **Microphone**, choose Hindi for speech, then **Start recording**. Allow microphone access. Speak and pause. The timer should advance and the meter should move with the sound.
-3. Click **Cancel**. Check that the microphone indicator clears, the previous typed draft remains and no speech POST appears in the browser Network panel. Repeat with permission blocked. Cancel the error panel, type a request and verify you can continue. Restore the permission through the browser’s site settings.
-4. Record again and click **Stop and transcribe**. The local server validates the recording and returns the fixed text “Epson L3250 in Jalgaon” regardless of what you said. The microphone must turn off. No planning, review or approval request should occur. The local mock has no playback provider.
+1. Open [localhost](http://localhost:3000). Use localhost on the same device or HTTPS. An ordinary HTTP LAN address cannot normally access the microphone. Verify **Demo**, **Samples are simulated** and **Mock transcription**.
+2. Open the globe menu. Set **I speak** to Hindi and **Tofu calls in** to Marathi. Choose **Done**. Tap the microphone to start recording. Allow microphone access. Speak and pause. The timer should advance and the meter should move with the sound.
+3. Click **×** to cancel. Check that the microphone indicator clears, the previous typed draft remains and no speech POST appears in the browser Network panel. Repeat with permission blocked. Type a request and verify you can continue. Restore the permission through the browser’s site settings.
+4. Record again and tap the square to **Stop and transcribe**. The local server validates the recording and returns the fixed text “Epson L3250 in Jalgaon” regardless of what you said. The microphone must turn off. No planning, review or approval request should occur. The local mock has no playback provider.
 5. Change Jalgaon to Pune, then click the arrow to continue. Verify that Marathi is still the business language. Choose **Review contacts**, then **Run simulation**. Change **Summary language** to English, Hindi or Marathi. Verify that the text changes without changing the business language.
 6. Try a recording longer than 30 seconds. The capture should stop automatically. Use only fictional details. Stop the server with Ctrl+C and clear the setting with `Remove-Item Env:TOFU_SPEECH`. Restart with no speech settings to verify typed input and readable results still work.
 
@@ -35,7 +35,7 @@ Do not add live credentials to development, tests or previews. Use an access-con
 Production requires `NODE_ENV=production`, no truthy `CI` and, on Vercel, `VERCEL_ENV=production`. The server disables each unsupported model independently. Keep application secrets absent from preview deployments even if the hosting platform uses production builds there.
 
 1. Restart or redeploy after configuring the environment. Inspect the page’s GET to `/api/speech`. The response has only `transcription`, `synthesis` and `simulatedTranscript` booleans. Expect true, true and false respectively. This is a configuration check. It cannot verify account credit, API access or network availability.
-2. Check **Live transcription · Sarvam** separately from **Simulated calls only**. Repeat the microphone test using a fictional phrase such as “कल Epson L3250 का price check करो”. Check the words, script, model number and digits. Correct any errors before continuing. The transcript is appended to an existing draft. Shorten drafts over 500 characters manually.
+2. Check **Sarvam transcribes on stop** separately from **Samples are simulated**. Repeat the microphone test using a fictional phrase such as “कल Epson L3250 का price check करो”. Check the words, script, model number and digits. Correct any errors before continuing. The transcript is appended to an existing draft. Shorten drafts over 500 characters manually.
 3. Run a simulation. Select a summary language and read the exact summary. The **Listen to summary** button is disabled until you consent to sending only that text for speech. Change languages and confirm consent resets. Approve the displayed summary and listen. Try **Stop playback** and leaving results during playback. Both should stop the audio.
 4. Simulate a provider error with browser request blocking. The previous draft and written results must remain usable. No part of speech authorizes a phone call, reservation or payment.
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { languages, sampleRate, seconds, transcriptResponse, validRecording, wav, type Language } from "@/domain/speech";
-import { Button } from "./ui/primitives";
+import { sampleRate, seconds, transcriptResponse, validRecording, wav, type Language } from "@/domain/speech";
+
 
 type Attempt = {
   abort: AbortController; stream?: MediaStream; context?: AudioContext;
@@ -18,10 +18,9 @@ function release(attempt: Attempt) {
   if (attempt.context && attempt.context.state !== "closed") void attempt.context.close().catch(() => {});
 }
 
-export function VoiceInput({ simulated, close, accept }: {
-  simulated: boolean; close: () => void; accept: (text: string, simulated: boolean) => void;
+export function useVoiceInput({ simulated, language, accept }: {
+  simulated: boolean; language: Language; accept: (text: string, simulated: boolean) => void;
 }) {
-  const [language, setLanguage] = useState<Language>("en-IN");
   const [phase, setPhase] = useState<"ready" | "permission" | "recording" | "sending">("ready");
   const [elapsed, setElapsed] = useState(0);
   const [level, setLevel] = useState(0);
@@ -73,10 +72,14 @@ export function VoiceInput({ simulated, close, accept }: {
         },
         signal: AbortSignal.any([attempt.abort.signal, AbortSignal.timeout(20000)]),
       });
+      if (current.current !== attempt) return;
+      if (response.status === 403) return fail("Voice session expired. Reload the page to try again.");
+      if (response.status === 429) return fail("Voice limit reached. Try again later or type instead.");
       if (!response.ok) throw new Error();
       const result = transcriptResponse.parse(await response.json());
       if (current.current !== attempt) return;
       current.current = null;
+      setPhase("ready");
       accept(result.transcript, result.simulated);
     } catch {
       if (current.current === attempt) fail("Transcription unavailable. Try again or type your request.");
@@ -129,30 +132,20 @@ export function VoiceInput({ simulated, close, accept }: {
       attempt.timer = window.setTimeout(() => void stop(attempt), seconds * 1000);
     } catch (cause) {
       if (current.current === attempt) fail(cause instanceof DOMException && cause.name === "NotAllowedError"
-        ? "Microphone access denied. Cancel to type your request."
-        : "Microphone unavailable. Cancel to type your request.");
+        ? "Microphone access denied. Allow it in site settings or type instead."
+        : "Microphone unavailable. You can type instead.");
     }
   }
 
-  return <div className="voice-controls grid gap-3 text-left">
-    <p className="eyebrow">{simulated ? "Mock transcription · Fixed sample text" : "Live transcription · Sarvam"}</p>
-    <p>{simulated ? "Your recording goes only to this local app." : "Stopping sends the recording to Sarvam for transcription."} Stops automatically at 30 seconds. Cancel to discard.</p>
-    {phase === "ready" && <label>Spoken language
-      <select value={language} onChange={e => setLanguage(e.target.value as Language)}>
-        {Object.entries(languages).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-      </select>
-    </label>}
-    {phase === "permission" && <p role="status">Waiting for microphone access…</p>}
-    {phase === "recording" && <div className="flex flex-wrap items-center gap-3">
-      <strong>Recording · 0:{String(elapsed).padStart(2,"0")}</strong>
-      <meter aria-label="Microphone level" min={0} max={1} value={level} />
-    </div>}
-    {phase === "sending" && <p role="status">Transcribing…</p>}
-    {error && <p role="alert">{error}</p>}
-    <div className="flex flex-wrap gap-2">
-      {phase === "ready" && <Button className="primary px-4" onClick={start}>Start recording</Button>}
-      {phase === "recording" && <Button className="primary px-4" onClick={() => current.current && void stop(current.current)}>Stop and transcribe</Button>}
-      <Button className="reset" onClick={() => { cancel(); close(); }}>Cancel</Button>
-    </div>
-  </div>;
+  return {
+    phase, elapsed, level, error, start,
+    stop() {
+      if (phase === "recording" && current.current) void stop(current.current);
+    },
+    cancel() {
+      cancel();
+      setPhase("ready");
+    },
+    clearError() { setError(""); },
+  };
 }

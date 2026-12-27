@@ -199,3 +199,15 @@ test("upgrading a spent singleton preserves the attempt and counts it today",asy
     assert.equal((await legacy.query("select state from tofu_private.attempt")).rows[0].state,"reconcile");
   } finally {await legacy.close();}
 });
+
+test("login diagnosis separates configuration, migration, database and throttling without provider details",async()=>{
+  assert.throws(()=>server({TOFU_SETUP_SHA256:""}),{message:"configuration"});
+  for(const [status,message] of [[404,"migration"],[403,"database"],[401,"database"],[503,"connection"]]){
+    const offline=hostedPilot(config,async()=>new Response("private details",{status}));
+    await assert.rejects(offline.setup("login",undefined,code),{message});
+    await assert.rejects(offline.setup("login",undefined,"b".repeat(64)),{message});
+  }
+  for(let n=0;n<5;n++) await assert.rejects(server().setup("login",undefined,"b".repeat(64)),{message:"login"});
+  await assert.rejects(server().setup("login",undefined,code),{message:"login"});
+  assert.equal(calls,0);
+});

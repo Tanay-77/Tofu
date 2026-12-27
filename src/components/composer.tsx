@@ -1,8 +1,10 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, CalendarDays, ChevronDown, Dumbbell, Globe2, Mic, ShoppingBag } from "lucide-react";
-import { VoiceInput } from "./voice-input";
+import { ArrowUp, CalendarDays, ChevronDown, Dumbbell, Globe2, Mic, ShoppingBag, Square, X } from "lucide-react";
+import { languages, type Language } from "@/domain/speech";
+import { Dialog } from "./ui/dialog";
+import { useVoiceInput } from "./voice-input";
 import { useSpeech } from "./speech-summary";
 import { Button, Input } from "./ui/primitives";
 import type { Start } from "./planner";
@@ -18,8 +20,21 @@ export function Composer({ onSubmit, onPlan, external }: { external: boolean; on
   const input = useRef<HTMLTextAreaElement>(null);
   const request = draft.trim();
   const speech = useSpeech();
-  const [recording, setRecording] = useState(false);
+  const [spoken, setSpoken] = useState<Language>("en-IN");
+  const [settings, setSettings] = useState(false);
   const [transcript, setTranscript] = useState<"live" | "mock">();
+  const voice = useVoiceInput({
+    simulated: speech.simulatedTranscript,
+    language: spoken,
+    accept(text, mock) {
+      setTranscript(mock ? "mock" : "live");
+      setDraft(previous => previous.trim() ? previous + " " + text : text);
+      setSample("");
+      requestAnimationFrame(() => input.current?.focus());
+    },
+  });
+  const recording = voice.phase !== "ready";
+  const listening = voice.phase === "recording";
   useLayoutEffect(() => {
     const field = input.current;
     if (!transcript || !field || CSS.supports("field-sizing", "content")) return;
@@ -38,55 +53,72 @@ export function Composer({ onSubmit, onPlan, external }: { external: boolean; on
         if (scenario && sample === request) onSubmit(createPlan(scenario, request, language));
         else onPlan({ type: "start", text: request, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, responseLanguage: "English", businessLanguage: language });
       }}>
-        {transcript && <p className="eyebrow text-left">{transcript === "live" ? "Live transcript" : "Sample transcript"} · Check every word and number before continuing.</p>}
+        {transcript && <p className="eyebrow text-left">{transcript === "live" ? "Live transcript" : "Sample transcript"}</p>}
         <Input ref={input} aria-label="Your request" disabled={recording} rows={3} maxLength={transcript ? undefined : 500} value={draft}
           placeholder="What would you like me to call about?"
-          onChange={event => { setDraft(event.target.value); setSample(""); }} />
+          onChange={event => { setDraft(event.target.value); setSample(""); voice.clearError(); }} />
         {request.length > 500 && <p role="alert">Shorten the request to 500 characters before continuing. Your full text is shown above.</p>}
-        {recording && <VoiceInput simulated={speech.simulatedTranscript}
-          close={() => { setRecording(false); requestAnimationFrame(() => input.current?.focus()); }}
-          accept={(text, mock) => {
-            setTranscript(mock ? "mock" : "live");
-            setDraft(previous => previous.trim() ? previous + " " + text : text);
-            setRecording(false);
-            setSample("");
-            requestAnimationFrame(() => input.current?.focus());
-          }} />}
+        {voice.error && <p className="mb-2 text-left text-sm text-red-800" role="alert">{voice.error}</p>}
         <div className="flex items-center justify-between gap-2">
-          <label className="language">
-            <Globe2 size={18} aria-hidden />
-            <select aria-label="Business conversation language" title="Business conversation language" value={language}
-              onChange={event => setLanguage(event.target.value as typeof language)}>
-              <option>English</option>
-              <option lang="hi">हिन्दी</option>
-              <option lang="mr">मराठी</option>
-            </select>
-            <ChevronDown size={16} aria-hidden />
-          </label>
-          <div className="flex items-center gap-3">
-            <Button className="mic" disabled={!speech.transcription || recording} onClick={() => setRecording(true)} aria-label="Microphone" aria-describedby="demo-note">
-              <Mic size={21} />
+          {listening ? <div className="recording-line">
+            <span className="sr-only">Recording</span>
+            <span>0:{String(voice.elapsed).padStart(2,"0")}</span>
+            <meter aria-label="Microphone level" min={0} max={1} value={voice.level} />
+          </div> : recording ? <span className="text-sm text-muted" role="status">
+            {voice.phase === "permission" ? "Allow microphone" : "Transcribing…"}
+          </span> : <Button className="language" aria-label="Language settings" aria-haspopup="dialog"
+            onClick={() => setSettings(true)}>
+            <Globe2 size={18} aria-hidden />{language}<ChevronDown size={16} aria-hidden />
+          </Button>}
+          <div className="flex shrink-0 items-center gap-3">
+            <Button className={listening ? "mic stop" : "mic"}
+              disabled={!speech.transcription || (recording && !listening)}
+              onClick={listening ? voice.stop : voice.start}
+              aria-label={listening ? "Stop and transcribe" : "Microphone"} aria-describedby="voice-note"
+              title={listening ? "Stop and transcribe" : "Start recording"}>
+              {listening ? <Square size={16} fill="currentColor" /> : <Mic size={21} />}
             </Button>
-            <Button className="send" type="submit" disabled={blocked}
+            {recording ? <Button key="cancel" className="w-12" aria-label="Cancel recording" title="Cancel recording"
+              onClick={() => { voice.cancel(); requestAnimationFrame(() => input.current?.focus()); }}>
+              <X size={22} />
+            </Button> : <Button key="submit" className="send" type="submit" disabled={blocked}
               aria-label="Continue with request" title={request ? "Clarify your request" : "Type a request first"}>
               <ArrowUp size={25} strokeWidth={2.4} />
-            </Button>
+            </Button>}
           </div>
         </div>
       </form>
+      {settings && <Dialog title="Languages" onClose={() => setSettings(false)}>
+        <div className="grid gap-3 text-left">
+          {speech.transcription && <label className="language-option">I speak
+            <select aria-label="Spoken language" value={spoken} onChange={e => setSpoken(e.target.value as Language)}>
+              {Object.entries(languages).map(([code,label]) => <option key={code} value={code}>{label}</option>)}
+            </select>
+          </label>}
+          <label className="language-option">Tofu calls in
+            <select aria-label="Business conversation language" value={language}
+              onChange={e => setLanguage(e.target.value as typeof language)}>
+              {Object.entries(languages).map(([code,label]) => <option key={code}>{label}</option>)}
+            </select>
+          </label>
+          <Button className="primary" onClick={() => setSettings(false)}>Done</Button>
+        </div>
+      </Dialog>}
       <div className="examples" role="group" aria-label="Example requests">
         {scenarios.map(({ id, label, request }, index) => {
           const Icon = icons[index];
           return (
-            <Button key={id} disabled={recording} onClick={() => { setTranscript(undefined); setDraft(request); setSample(request); input.current?.focus(); }}>
+            <Button key={id} disabled={recording} onClick={() => { voice.clearError(); setTranscript(undefined); setDraft(request); setSample(request); input.current?.focus(); }}>
               <Icon size={17} color={["#bb560c", "#167857", "#2865cd"][index]} aria-hidden />{label}
             </Button>
           );
         })}
       </div>
-      <p className="note" id="demo-note">Samples use simulated calls · The language menu sets the business conversation.</p>
-      <p className="note">{speech.transcription ? speech.simulatedTranscript ? "Mock transcription · Fixed sample text" : "Live transcription available · Sarvam" : "Voice input unavailable. You can type instead."}</p>
-      <p className="note">{external ? "Sarvam receives your request and each new answer. Leave out private details." : "Type a request to plan an enquiry or pick a sample to simulate."}</p>
+      <p className="note" id="voice-note">
+        {speech.transcription ? speech.simulatedTranscript ? "Mock transcription · Fixed sample text" :
+          "Sarvam transcribes on stop (30s max)" : "Voice input unavailable"} · Samples are simulated
+        {external && " · Sarvam processes requests"}
+      </p>
     </div>
   );
 }

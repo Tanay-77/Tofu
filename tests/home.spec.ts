@@ -26,7 +26,9 @@ test("simulate a local request without contacting a provider", async ({ page, ba
   await expect(draft).toBeFocused();
   await expect(draft).toHaveValue(/gym/);
   await draft.fill("जवळचे जिम शोधा");
-  await page.getByRole("combobox").selectOption({ label: "मराठी" });
+  await page.getByRole("button",{name:"Language settings"}).click();
+  await page.getByLabel("Business conversation language").selectOption({ label: "मराठी" });
+  await page.getByRole("button",{name:"Done"}).click();
   await page.getByText("Check stock").click();
   await send.click();
   await expect(page.getByText(/Preferred language/)).toContainText("मराठी");

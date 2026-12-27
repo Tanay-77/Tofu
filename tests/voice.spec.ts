@@ -16,18 +16,15 @@ async function microphone(page: Page, denied = false) {
     } });
   }, denied);
   await page.goto("/");
-  await page.getByRole("button", { name:"Microphone" }).click();
+  await expect(page.getByRole("button", { name:"Microphone" })).toBeEnabled();
 }
 
 test("denied microphone keeps the typed request and offers a fallback", async ({ page }) => {
   await microphone(page, true);
-  await page.getByText("Cancel", {exact:true}).click();
   const input = page.getByLabel("Your request");
   await input.fill("Tailor in Pune");
   await page.getByRole("button", { name:"Microphone" }).click();
-  await page.getByText("Start recording").click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("denied");
-  await page.getByText("Cancel", {exact:true}).click();
   await expect(input).toHaveValue("Tailor in Pune");
   await expect(input).toBeEnabled();
 });
@@ -39,18 +36,22 @@ test("meter, cancel, stop, track cleanup and transcript review are independent o
   });
   await microphone(page);
   const state = () => page.evaluate(() => (window as Window & { testTrack?: MediaStreamTrack }).testTrack?.readyState);
+  await page.getByRole("button",{name:"Language settings"}).click();
   await page.getByLabel("Business conversation language").selectOption({ label:"मराठी" });
   await page.getByLabel("Spoken language").selectOption("hi-IN");
-  await page.getByText("Start recording").click();
+  await page.getByRole("button",{name:"Done"}).click();
+  const height = await page.locator(".composer").evaluate(el=>el.clientHeight);
+  await page.getByRole("button",{name:"Microphone"}).click();
   await expect(page.getByRole("meter")).toHaveJSProperty("value", 1);
-  await expect(page.getByText(/Recording · 0:0[1-9]/)).toBeVisible();
-  await page.getByText("Cancel", {exact:true}).click();
+  await expect(page.getByText(/^0:0[1-9]$/)).toBeVisible();
+  expect(await page.locator(".composer").evaluate(el=>el.clientHeight)).toBeLessThanOrEqual(height);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("button",{name:"Cancel recording"}).click();
   expect(await state()).toBe("ended");
   expect(posts).toEqual([]);
   await page.getByRole("button", { name:"Microphone" }).click();
-  await page.getByText("Start recording").click();
   await expect(page.getByRole("meter")).toHaveJSProperty("value", 1);
-  await page.getByText("Stop and transcribe").click();
+  await page.getByRole("button",{name:"Stop and transcribe"}).click();
   await expect(page.getByLabel("Your request")).toHaveValue("Epson L3250 in Jalgaon");
   expect(await state()).toBe("ended");
   expect(posts).toEqual(["/api/speech"]);

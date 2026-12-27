@@ -105,10 +105,9 @@ h1 span::after {
 .composer:has(textarea:focus-visible) { border-color: #7147da; box-shadow: 0 0 0 3px #d7cbff; }
 .composer textarea { font-size: 18px; line-height: 1.5; padding-inline: 4px; margin-bottom: 16px; outline: none; }
 textarea::placeholder { color: #746f7e; }
-.language { position: relative; background: #f6f5f8; }
-.language svg { pointer-events: none; position: absolute; }
-.language svg:first-child { left: 13px; }
-.language svg:last-child { right: 12px; }
+.language { padding: 0 13px; background: #f6f5f8; }
+.language-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.language-option select { appearance: auto; padding: 0 12px; background: #f6f5f8; border-radius: 12px; }
 select { appearance: none; cursor: pointer; height: 44px; border-radius: inherit; padding: 0 35px 0 39px; }
 .mic { background: #f5f4f7; color: #6a6574; }
 .send { height: 48px; width: 48px; background: var(--color-violet); color: white; }
@@ -152,4 +151,7 @@ dialog::backdrop { background: #20163160; }
 .composer textarea { field-sizing: content; min-height: 4.5em; overflow-wrap: anywhere; }
 .voice-controls { font-size: 14px; padding: 14px; background: #f5f2fd; border-radius: 16px; margin-block: 10px; }
 .voice-controls select { display: block; max-width: 100%; padding: 0 12px; appearance: auto; background: white; border-radius: 10px; }
-.voice-controls meter { accent-color: #693be8; width: min(100%, 180px); }
+.mic.stop { color: white; background: #c32747; }
+.mic.stop:enabled:hover { background: #a91a37; }
+.recording-line { display: flex; align-items: center; gap: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.recording-line meter { width: clamp(42px, 20vw, 120px); accent-color: #693be8; }

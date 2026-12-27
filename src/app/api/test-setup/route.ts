@@ -1,4 +1,4 @@
-import { hosted, hostedPilot } from "@/server/supabase-pilot";
+import { hosted, hostedPilot, SetupFailure } from "@/server/supabase-pilot";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { readBounded } from "@/domain/speech";
@@ -6,7 +6,7 @@ import { denied, privateHeaders } from "@/server/call-access";
 import { setup, setupEnabled, sessionSeconds } from "@/server/test-setup";
 
 const command = z.discriminatedUnion("type", [
-  z.strictObject({type:z.literal("login"), code:z.string().max(64)}),
+  z.strictObject({type:z.literal("login"), code:z.string().trim().max(64)}),
   z.strictObject({type:z.literal("consent"), verifiedOwner:z.literal(true), dailyLimit:z.literal(10).optional()}),
   z.strictObject({type:z.enum(["status","withdraw","logout"])}),
 ]);
@@ -43,5 +43,11 @@ export async function POST(request: NextRequest) {
       });
     }
     return response;
-  } catch { return denied(); }
+  } catch (error) {
+    if (cmd.type === "login" && error instanceof SetupFailure) {
+      const status = error.message === "login" ? 403 : 503;
+      return NextResponse.json({reason:error.message},{status,headers:privateHeaders});
+    }
+    return denied();
+  }
 }

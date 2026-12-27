@@ -22,6 +22,11 @@ const status = z.strictObject({
   start:z.int().nullable(), end:z.int().nullable(), review:savedReview.nullable(),
 });
 type State = z.infer<typeof status>;
+export class SetupFailure extends Error {
+  constructor(reason:"configuration"|"migration"|"database"|"connection"|"login") {
+    super(reason);
+  }
+}
 function deny(): never { throw new Error("Hosted pilot unavailable"); }
 
 export function hosted(env:Env) {
@@ -34,7 +39,8 @@ export function hostedPilot(env:Env, send:typeof fetch = fetch) {
   const secret = env.SUPABASE_SECRET_KEY;
   const verifier = env.TOFU_SETUP_SHA256;
   if (!hosted(env) || !base || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base) ||
-      !secret?.startsWith("sb_secret_") || !verifier || !token.test(verifier)) deny();
+      !secret?.startsWith("sb_secret_") || !verifier || !token.test(verifier))
+    throw new SetupFailure("configuration");
   const binding = () => JSON.stringify(["daily-v2",env.TOFU_SETUP_SHA256,env.TOFU_TEST_PHONE,env.BOLNA_AGENT_ID,
     env.VERCEL_DEPLOYMENT_ID,env.SUPABASE_URL]);
   const initial = binding();
@@ -48,9 +54,12 @@ export function hostedPilot(env:Env, send:typeof fetch = fetch) {
       method:"POST", cache:"no-store", redirect:"error", signal:AbortSignal.timeout(5000),
       headers:{apikey:secret!, "Content-Type":"application/json"},
       body:JSON.stringify({p:{...fields,op,session:sid}}),
-    });
-    if (!response.ok) deny();
+    }).catch(() => { throw new SetupFailure("connection"); });
+    if (response.status === 404) throw new SetupFailure("migration");
+    if (response.status === 401 || response.status === 403) throw new SetupFailure("database");
+    if (!response.ok) throw new SetupFailure("connection");
     const data:unknown = await response.json();
+    if (data === null && op === "login") throw new SetupFailure("login");
     if (data === null) deny();
     return data;
   }
