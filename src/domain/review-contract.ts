@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { briefSchema } from "./enquiry";
+import { briefSchema } from "./enquiry.ts";
 
 export const contactId = z.string().regex(/^[a-z][a-z0-9_-]{1,63}$/);
 const ids = z.array(contactId).max(10).refine(values => new Set(values).size === values.length);

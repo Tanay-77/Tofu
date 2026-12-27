@@ -39,6 +39,8 @@ Save and test these extractions with fictional transcripts. Do not create a camp
 
 ## Test Call Setup
 
+**Deploying on Vercel?** Follow the [Supabase pilot guide](VERCEL.md) after section 1. The remaining setup instructions below are specific to a private SQLite host.
+
 For your own verified phone, complete section 1, then use this shortcut **instead of sections 2 and 3**. Use one private production Node 24 process on a persistent host behind HTTPS. Preserve Host, overwrite X-Forwarded-Proto with https at the trusted proxy and restrict access to the operator. Disable body, cookie and header logging. Never put production secrets in development, builds, CI or previews.
 
 Generate an operator code locally. Save the first line in your password manager. Put only the second line in the server setting `TOFU_SETUP_SHA256`.

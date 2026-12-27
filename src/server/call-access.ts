@@ -1,3 +1,4 @@
+import { hosted, hostedPilot } from "@/server/supabase-pilot";
 import "server-only";
 import { z } from "zod";
 import type { NextRequest } from "next/server";
@@ -13,10 +14,16 @@ export function callAccess(request: NextRequest, action: keyof typeof limits) {
   const owner = z.uuid().safeParse(request.cookies.get("__Host-tofu-review")?.value);
   if (!host || request.nextUrl.protocol !== "https:" || !owner.success ||
       process.env.NODE_ENV !== "production" || process.env.TOFU_MODE !== "live" ||
-      process.env.TOFU_PILOT_DEPLOYMENT !== "private-sqlite" || process.env.TOFU_TEST_PROVIDER !== "bolna" ||
-      process.env.CI || process.env.VERCEL || process.env.VERCEL_ENV ||
+      process.env.TOFU_TEST_PROVIDER !== "bolna" || process.env.CI ||
       (action === "start" && request.headers.get("origin") !== "https://" + host)) return denied();
-  const access = accessFor(owner.data, request.cookies.get("__Host-tofu-pilot")?.value);
+  const cookie = request.cookies.get("__Host-tofu-pilot")?.value;
+  if (hosted(process.env)) {
+    if (!cookie) return denied();
+    try { return {cloud:hostedPilot(process.env),cookie,owner:owner.data}; } catch { return denied(); }
+  }
+  if (process.env.TOFU_PILOT_DEPLOYMENT !== "private-sqlite" || process.env.VERCEL || process.env.VERCEL_ENV)
+    return denied();
+  const access = accessFor(owner.data, cookie);
   if (!access.operator()) return denied();
   const limit = limits[action];
   if (Date.now() >= limit.reset) {

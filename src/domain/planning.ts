@@ -1,5 +1,5 @@
 import { briefSchema, commandSchema, enquirySchema, extractionSchema, prompts,
-  type Brief, type Enquiry, type Extraction } from "./enquiry";
+  type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
 
 export interface Planner {
   provider: "fixture" | "sarvam";

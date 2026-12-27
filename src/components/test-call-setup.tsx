@@ -8,7 +8,7 @@ import { Dialog } from "./ui/dialog";
 
 const statusSchema = z.strictObject({
   phone:z.string().regex(/^•••• \d{4}$/).nullable(), provider:z.boolean(), switches:z.boolean(),
-  unused:z.boolean().nullable(), expires:z.number().nullable(),
+  unused:z.boolean().nullable(), remaining:z.int().min(0).max(10).optional(), expires:z.number().nullable(),
 });
 
 export function TestCallSetup({ pilot }: {pilot:boolean}) {
@@ -17,12 +17,14 @@ export function TestCallSetup({ pilot }: {pilot:boolean}) {
   const [busy,setBusy] = useState(false);
   const [failed,setFailed] = useState(false);
   const [status,setStatus] = useState<z.infer<typeof statusSchema> | null>(null);
+  const daily = status?.remaining !== undefined;
   async function send(type:"status"|"consent"|"withdraw"|"logout"|"login",code?:string) {
     setBusy(true);
     setFailed(false);
     try {
       const response = await fetch("/api/test-setup",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({type,code,verifiedOwner:type === "consent" ? true : undefined})});
+        body:JSON.stringify({type,code,verifiedOwner:type === "consent" ? true : undefined,
+          dailyLimit:type === "consent" && daily ? 10 : undefined})});
       if (!response.ok) throw new Error();
       setStatus(statusSchema.nullable().parse(await response.json()));
       if (type === "login" || type === "logout") router.refresh();
@@ -41,7 +43,7 @@ export function TestCallSetup({ pilot }: {pilot:boolean}) {
     {open && <Dialog title="Test Call Setup" onClose={() => setOpen(false)}>
       <div className="grid gap-4">
         <p>Setup never places a call. Review your questions and approve separately before Tofu dials.</p>
-        {failed && <p role="alert">Setup unavailable. Check your operator code and private server settings.</p>}
+        {failed && <p role="alert">Setup unavailable. Check your operator code, database migration and server settings.</p>}
         {busy ? <p role="status">Checking setup…</p> : !status ?
           <form className="grid gap-3" onSubmit={event => {
             event.preventDefault();
@@ -57,14 +59,15 @@ export function TestCallSetup({ pilot }: {pilot:boolean}) {
               <li>Test phone · {status.phone ?? "Check international format"}</li>
               <li>Bolna settings · {status.provider ? "Format checked" : "Check key, agent and phone"}</li>
               <li>Live switches and limit · {status.switches ? "Enabled" : "Check server settings"}</li>
-              <li>SQLite · {status.unused === null ? "Unavailable" : status.unused ? "One attempt left" : "Attempt used. No retries."}</li>
+              <li>Call budget · {daily ? <>{status.remaining} of 10 attempts left today. Resets at midnight IST.</>
+                : status.unused === null ? "Unavailable" : status.unused ? "One attempt left" : "Attempt used. No retries."}</li>
             </ul>
             {status.expires ? <>
               <p role="status">Consent ends at {new Date(status.expires).toLocaleTimeString()}. Close setup and type or speak your request. Reopen contact review if it was already open.</p>
               <Button className="reset" onClick={() => void send("withdraw")}>Withdraw consent</Button>
             </> : status.unused && status.provider && status.switches && <form className="grid gap-3"
               onSubmit={e => { e.preventDefault(); void send("consent"); }}>
-              <label><input type="checkbox" required /> I own this number, verified it in Bolna and agree to receive one automated test enquiry in any category within the next 15 minutes.</label>
+              <label><input type="checkbox" required /> I own this number, verified it in Bolna and agree to receive {daily ? "up to 10 individually approved automated test enquiries" : "one automated test enquiry"} in any category within the next 15 minutes{daily ? " or until midnight IST, whichever comes first" : ""}.</label>
               <Button type="submit" className="primary">Save consent</Button>
             </form>}
             <Button className="reset" onClick={() => void send("logout")}>Sign out and withdraw consent</Button>

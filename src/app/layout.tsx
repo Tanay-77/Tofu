@@ -1,3 +1,4 @@
+import { hosted, hostedPilot } from "@/server/supabase-pilot";
 import { cookies } from "next/headers";
 import { setupEnabled } from "@/server/test-setup";
 import { accessFor } from "@/server/reviews";
@@ -13,10 +14,15 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const jar = await cookies();
-  const pilot = process.env.TOFU_MODE === "live" && !!accessFor("", jar.get("__Host-tofu-pilot")?.value).operator();
+  const cookie = jar.get("__Host-tofu-pilot")?.value;
+  const cloud = hosted(process.env);
+  let pilot = false;
+  if (cloud && cookie) {
+    try { pilot = await hostedPilot(process.env).signedIn(cookie); } catch { /* Unavailable setup stays locked. */ }
+  } else if (!cloud && process.env.TOFU_MODE === "live") pilot = !!accessFor("", cookie).operator();
   return (
     <html lang="en">
-      <body><AppLayout pilot={pilot} setup={setupEnabled(process.env)}>{children}</AppLayout></body>
+      <body><AppLayout pilot={pilot} setup={cloud || setupEnabled(process.env)}>{children}</AppLayout></body>
     </html>
   );
 }

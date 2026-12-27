@@ -14,6 +14,10 @@ export async function POST(request: NextRequest) {
     approval = liveApproval.parse(JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(input)));
   } catch { return denied(400); }
   try {
+    if ("cloud" in access) {
+      const result = await access.cloud.review(access.cookie,access.owner,approval);
+      return Response.json(result,{headers:privateHeaders});
+    }
     const { productionPilot } = await import("@/server/voice-pilot");
     access.pilot = productionPilot();
     if (access.pilot.kind !== "bolna") return denied();

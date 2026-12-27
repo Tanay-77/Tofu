@@ -24,7 +24,7 @@ export function AppLayout({ children, pilot, setup }: { children: ReactNode; pil
       </header>
       <main className="flex flex-1 items-center justify-center">{children}</main>
       <footer className="flex items-center justify-center gap-2 text-sm text-muted">
-        <LockKeyhole size={15} /> {pilot ? "One-call pilot · No purchases" : "No calls or purchases · Refresh clears your plan"}
+        <LockKeyhole size={15} /> {pilot ? "One call per approval · No purchases" : "No calls or purchases · Refresh clears your plan"}
       </footer>
       {help && (
         <Dialog title="How it works" onClose={() => setHelp(false)}>

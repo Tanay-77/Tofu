@@ -2,7 +2,7 @@
 
 You ask. Tofu calls.
 
-For your own verified phone, follow [Test Call Setup](BOLNA.md#test-call-setup) after configuring the Bolna agent prompt. The private pilot uses the existing review screen, default Bolna caller number, owner-only execution lookup and a single durable attempt budget. No live calling during development or testing.
+For up to 10 individually approved test calls per IST day on Vercel, use the [Supabase and Bolna pilot guide](VERCEL.md). For your own verified phone on a private SQLite host, follow [Test Call Setup](BOLNA.md#test-call-setup) after configuring the Bolna agent prompt. The private pilot uses the existing review screen, default Bolna caller number, owner-only execution lookup and a single durable attempt budget. No live calling during development or testing.
 
 Stage 06 adds an opt-in [private one-call pilot](PILOT.md) with SQLite and the Sarvam Instant Outbound API. Calling defaults off. The operator must verify outcomes independently because Sarvam does not document signed delivery for the instant endpoint. Simulations continue without credentials.
 

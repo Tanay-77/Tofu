@@ -16,7 +16,7 @@ const titles: Record<TaskStatus, string> = {
   failed: "No replies received", cancelled: "Simulation cancelled",
 };
 
-export function Journey({ external }: { external: boolean }) {
+export function Journey({ external, browserDemo }: { external: boolean; browserDemo:boolean }) {
   const [start, setStart] = useState<Start>();
   const [task, dispatch] = useReducer(transition, draft);
   const sequence = useRef(0);
@@ -50,7 +50,7 @@ export function Journey({ external }: { external: boolean }) {
     return () => window.clearTimeout(timer);
   }, [running, current, scenario, requirements, task.mode]);
 
-  if (start) return <Planner start={start} reset={() => setStart(undefined)} />;
+  if (start) return <Planner browserDemo={browserDemo} start={start} reset={() => setStart(undefined)} />;
   if (!scenario || status === "draft") return (
     <section className="home">
       <Mascot />

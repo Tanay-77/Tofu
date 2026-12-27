@@ -1,11 +1,14 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { briefSchema, type Enquiry } from "@/domain/enquiry";
 import { reviewView, type ReviewCommand, type ReviewView } from "@/domain/review-contract";
+import { demo } from "@/demo/discovery";
+import { ReviewService } from "@/domain/review-service";
 import { LiveCallResults } from "./live-call-results";
 import { SpeechSummary } from "./speech-summary";
 import { Button } from "./ui/primitives";
 
-export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: string) => void }) {
+export function ContactReview({ plan, back, browserDemo }: { plan: Enquiry; back: (area: string) => void; browserDemo:boolean }) {
+  const [local,setLocal] = useState(() => browserDemo ? new ReviewService(demo,{find:()=>[]}) : null);
   const [view, setView] = useState<ReviewView>();
   const [area, setArea] = useState(plan.area ?? "");
   const [busy, setBusy] = useState(true);
@@ -28,21 +31,39 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
       setView(previous => previous && { ...previous, selected: command.selected, canApprove: false });
     }
     try {
-      const response = await fetch(liveStart ? "/api/calls/start" : "/api/review", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command),
-      });
-      if (!response.ok) throw new Error();
+      let data: unknown;
+      if (local) {
+        // Fictional data in this tab only. No pilot, provider or network dispatch.
+        data = local.execute({owner:"demo",operator:()=>null,provider:()=>null},command);
+      } else {
+        const response = await fetch(liveStart ? "/api/calls/start" : "/api/review", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command),
+        });
+        if (!response.ok) throw new Error();
+        if (command.type !== "close") data = await response.json();
+      }
       if (command.type === "close") {
         back(view?.area ?? area);
         return;
       }
-      const next = reviewView.parse(await response.json());
+      const next = reviewView.parse(data);
       setView(next);
       setArea(next.area);
     } catch {
       setUncertain(command.type === "approve-live");
       setFailed(true);
     } finally { setBusy(false); }
+  }
+  function simulateOnly() {
+    const service = new ReviewService(demo,{find:()=>[]});
+    const initial = service.execute({owner:"demo",operator:()=>null,provider:()=>null},
+      {type:"open",brief:{...briefSchema.strip().parse(plan),area:view?.area ?? plan.area}});
+    if (initial) {
+      setLocal(service);
+      setView(initial);
+      setArea(initial.area);
+      setConfirmed(false);
+    }
   }
   const open = useEffectEvent(() => { void send({ type: "open", brief: briefSchema.strip().parse(plan) }); });
   useEffect(() => {
@@ -60,7 +81,7 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
     <div className="flex items-center justify-between gap-2">
       <h1 ref={heading} tabIndex={-1}>Review contacts</h1>
       <Button className="reset" disabled={busy} onClick={() => {
-        if (!ref || failed) back(view?.area ?? plan.area ?? "");
+        if (!ref || failed || view?.dispatchState || view?.result) back(view?.area ?? plan.area ?? "");
         else void send({ type: "close", ...ref });
       }}>Back to plan</Button>
     </div>
@@ -77,6 +98,8 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
           </form>
           <h2>Who to ask · {view.selected.length} selected</h2>
           {!view.contacts.length && <p role="status">{view.bolna ? "Open Test Call Setup to check consent, then reopen this review." : "No matches in this area. Try another area."}</p>}
+          {view.bolna && !view.contacts.length && <Button className="reset" disabled={busy || dirty}
+            onClick={simulateOnly}>Use fictional contacts for simulation</Button>}
           {view.contacts.map(c => {
             const checked = view.selected.includes(c.id);
             return <label key={c.id} className="recipient">
@@ -105,7 +128,7 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
           <p className="bubble">Call limit · {view.limit} places at most. A test approval covers one selected place once, with no retries.</p>
           {view.executionId ? <LiveCallResults id={view.executionId} /> : view.dispatchState ? <p role="status">{{
             submitted: "Sarvam accepted the request. The outcome requires operator verification.",
-            rejected: "The provider rejected the request. The pilot budget is spent.",
+            rejected: "The provider rejected the request. This counts as one attempt.",
             reconcile: "Call status unknown. Do not retry. Check the attempt record and provider dashboard.",
           }[view.dispatchState]}</p> : view.result ? <div className="grid gap-3" role="status">
             <h2>Simulated replies</h2>
@@ -123,7 +146,7 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
               onClick={() => void send(view.live ? { type:"approve-live", confirm:true, ...ref } :
                 { type:"approve", ...ref })}>{view.bolna ? "Approve & Call My Number" : "Approve one test call"}</Button>
             <p className="text-sm text-muted">{view.bolna ?
-              "Bolna will call only the verified test phone shown above. One live attempt is permitted." : view.live ?
+              "Bolna will call only the verified test phone shown above. Each approval allows one attempt." : view.live ?
               "Requires the allowlisted participant, current consent, an open pilot window and unused budget. Callback results are unverified." :
               "Test approval requires a pilot session, a configured provider and one eligible participant. This demo can only rehearse the check. No calls are placed."}</p>
           </>}

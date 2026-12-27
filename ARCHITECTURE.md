@@ -101,6 +101,12 @@ The SQLite v2 migration keeps prior claims and records the task, provider and ag
 
 The optional [Test Call Setup](BOLNA.md#test-call-setup) replaces manual pilot sessions and directory rows for one self-test operator. The server issues an expiring HttpOnly cookie after code verification. A separate, revocable in-memory ownership and consent declaration binds the configured test phone, agent and database to that session. The private adapter presents this one recipient in the reviewed role. Reopening setup provisions SQLite once and checks the durable shared slot. Review and dispatch never initialize storage. No provider request occurs during setup.
 
+## Vercel production pilot
+
+[Hosted setup](VERCEL.md) uses a versioned Postgres function restricted to the server role. Anonymous Vercel reviews use only the fictional adapter in the browser. Authenticated reviews resume from Supabase across function instances. The active session digest binds the operator cookie, configuration and deployment. Each mutation checks the owner and previous ticket. Selection and area edits rotate the ticket. The server recomputes contacts, questions and disclosures before accepting the saved review.
+
+One singleton row lock serializes edits, withdrawal, expiry and reservations. A second transaction rechecks the grant, session, database switch, deadline and dispatch key before moving to sending. The hosted budget permits ten reservations per Asia/Kolkata calendar day. The database clock sets the day. A unique day and ordinal pair and a unique task prevent overbooking and replay. A failure after reservation consumes one attempt. Midnight ends any outstanding grant. Each new call requires a fresh review and approval. Only the matching operator session and review owner can retrieve results. Postgres retains limited outcome metadata. Audio, transcripts and provider keys stay out of the store.
+
 ## Task lifecycle and evidence
 
 1. Save the request, owner, immutable mode, local time zone and versioned brief. Move from draft to clarification if necessary, then discovery and review.

@@ -1,8 +1,8 @@
 import type { Pilot, DispatchState } from "./voice-call";
-import type { Brief } from "./enquiry";
-import { review } from "./planning";
-import { eligible, type Candidate, type Discovery } from "./discovery";
-import { reviewCommand, reviewView, type Reference, type ReviewView } from "./review-contract";
+import type { Brief } from "./enquiry.ts";
+import { review } from "./planning.ts";
+import { eligible, type Candidate, type Discovery } from "./discovery.ts";
+import { reviewCommand, reviewView, type Reference, type ReviewView } from "./review-contract.ts";
 
 export type Operator = { id: string; expires: number };
 export interface TestProvider {
@@ -72,8 +72,31 @@ export class ReviewService {
   private tasks = new Map<string, Task>();
   private approvals = new Map<string, Approval>();
 
-  constructor(private demo: Discovery, private privateDirectory: Discovery,
-    private now: () => number = Date.now) {}
+  private demo: Discovery;
+  private privateDirectory: Discovery;
+  private now: () => number;
+
+  constructor(demo: Discovery, privateDirectory: Discovery, now: () => number = Date.now) {
+    this.demo = demo;
+    this.privateDirectory = privateDirectory;
+    this.now = now;
+  }
+
+  // Only a server-owned snapshot may be resumed. Rebuild the candidate and questions
+  // from current evidence so a stale review cannot authorize a changed call.
+  resume(access: Access, brief: Brief, saved: ReviewView) {
+    const fresh = this.execute(access, {type:"open",brief});
+    const t = this.tasks.get(access.owner);
+    if (!t || !fresh || !fresh.live || !fresh.bolna || !saved.live || !saved.bolna ||
+        saved.result || saved.dispatchState || saved.rehearsed || saved.limit !== 1 ||
+        saved.selected.length > 1 || saved.selected.some(id => !fresh.contacts.some(c => c.id === id)) ||
+        JSON.stringify(saved.contacts) !== JSON.stringify(fresh.contacts) ||
+        JSON.stringify(saved.questions) !== JSON.stringify(fresh.questions) ||
+        JSON.stringify(saved.disclosures) !== JSON.stringify(fresh.disclosures) ||
+        saved.area !== fresh.area || Date.parse(saved.expiresAt) <= this.now()) deny();
+    Object.assign(t, { task:saved.task, ticket:saved.ticket, revision:saved.revision,
+      expires:Date.parse(saved.expiresAt), selected:saved.selected });
+  }
 
   private operator(access: Access) {
     const operator = access.operator();

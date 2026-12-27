@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { business, card } from "./review-contract";
-import type { Brief } from "./enquiry";
+import { business, card } from "./review-contract.ts";
+import type { Brief } from "./enquiry.ts";
 
 const instant = z.iso.datetime({ offset: true });
 export const participant = business.extend({

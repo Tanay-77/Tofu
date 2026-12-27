@@ -83,7 +83,7 @@ function Editor({ start, plan, save, busy }: {
   );
 }
 
-export function Planner({ start, reset }: { start: Start; reset: () => void }) {
+export function Planner({ start, reset, browserDemo }: { start: Start; reset: () => void; browserDemo:boolean }) {
   const [plan, setPlan] = useState<Enquiry>();
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(true);
@@ -111,7 +111,7 @@ export function Planner({ start, reset }: { start: Start; reset: () => void }) {
       void run(start);
     }
   }, [start]);
-  if (reviewing && plan) return <ContactReview plan={plan} back={area => {
+  if (reviewing && plan) return <ContactReview key={String(browserDemo)} browserDemo={browserDemo} plan={plan} back={area => {
     setPlan({ ...plan, area });
     setReviewing(false);
   }} />;

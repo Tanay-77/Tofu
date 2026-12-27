@@ -70,6 +70,8 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 - [x] Persist the execution ID, enforce owner-only polling and show provider-reported outcomes and extraction gaps.
 - [x] Verify the default caller contract, guarded dispatch, offline status and failure handling, desktop and mobile results. Document [private deployment and operator steps](BOLNA.md).
 - [x] Add [Test Call Setup](BOLNA.md#test-call-setup) with automatic SQLite provisioning, a masked self-test recipient, time-limited consent and dynamic reviewed questions. Verify offline.
+- [x] Add the [Vercel and Supabase pilot](VERCEL.md), verify the migration, shared daily budget and revocation offline, and isolate anonymous simulations in the browser.
+- [x] Verify 10 individually approved Supabase attempts per IST day, prior attempt migration, daily rollover and protection against duplicate dispatch.
 - [ ] Operator-only verification with a real Bolna account and an independently consenting test recipient remains outstanding.
 
 ### Remaining production readiness

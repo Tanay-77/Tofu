@@ -173,5 +173,10 @@ test("mocked live confirmation waits through disconnection and shows only actual
   await expect(page.getByText(/No usable extraction/)).toBeVisible();
   await expect(page.getByText("Simulated replies")).toHaveCount(0);
   expect({starts,reads}).toEqual({starts:1,reads:2});
+  await page.getByText("Back to plan").click();
+  await page.getByText("Review contacts").click();
+  await expect(page.getByLabel(/I approve one real/)).not.toBeChecked();
+  await expect(button).toBeDisabled();
+  expect(starts).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

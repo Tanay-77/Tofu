@@ -1,3 +1,4 @@
+import { hosted, hostedPilot } from "@/server/supabase-pilot";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { reviewCommand } from "@/domain/review-contract";
@@ -20,13 +21,17 @@ export async function POST(request: NextRequest) {
   if (!previous.success && parsed.data.type !== "open") return denied();
   const owner = previous.data ?? crypto.randomUUID();
   try {
-    const access = accessFor(owner, request.cookies.get("__Host-tofu-pilot")?.value);
+    const cookie = request.cookies.get("__Host-tofu-pilot")?.value;
+    const cloud = hosted(process.env) && !!cookie;
+    if (cloud && request.nextUrl.protocol !== "https:") return denied();
+    const access = accessFor(owner, cookie);
     if (process.env.TOFU_MODE === "live" && secure && access.operator() &&
         request.nextUrl.protocol === "https:" && !process.env.CI && !process.env.VERCEL_ENV) {
       const { productionPilot } = await import("@/server/voice-pilot");
       access.pilot = productionPilot();
     }
-    const view = parsed.data.type === "approve-live"
+    const view = cloud ? await hostedPilot(process.env).review(cookie,owner,parsed.data)
+      : parsed.data.type === "approve-live"
       ? await reviews.approveLive(access, parsed.data)
       : reviews.execute(access, parsed.data);
     const response = NextResponse.json(view, { headers: { "Cache-Control": "private, no-store" } });
