@@ -1,13 +1,15 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { briefSchema, type Enquiry } from "@/domain/enquiry";
 import { reviewView, type ReviewCommand, type ReviewView } from "@/domain/review-contract";
+import { copyFor } from "@/domain/voice-turn";
+import type { Language } from "@/domain/speech";
 import { demo } from "@/demo/discovery";
 import { ReviewService } from "@/domain/review-service";
 import { LiveCallResults } from "./live-call-results";
 import { SpeechSummary } from "./speech-summary";
 import { Button } from "./ui/primitives";
 
-export function ContactReview({ plan, back, browserDemo }: { plan: Enquiry; back: (area: string) => void; browserDemo:boolean }) {
+export function ContactReview({ plan, back, browserDemo, voiceLanguage }: { voiceLanguage?:Language; plan: Enquiry; back: (area: string) => void; browserDemo:boolean }) {
   const [local,setLocal] = useState(() => browserDemo ? new ReviewService(demo,{find:()=>[]}) : null);
   const [view, setView] = useState<ReviewView>();
   const [area, setArea] = useState(plan.area ?? "");
@@ -77,6 +79,9 @@ export function ContactReview({ plan, back, browserDemo }: { plan: Enquiry; back
   const ref = view && { task: view.task, revision: view.revision, ticket: view.ticket };
   const locked = busy || !!view?.dispatchState || !!view?.result || view?.rehearsed;
   const dirty = area !== view?.area;
+  const selected = view?.contacts.find(contact=>contact.id===view.selected[0]);
+  const direct = voiceLanguage && view?.live && view.bolna && view.canApprove && selected?.masked &&
+    view.revision===1 && view.selected.length===1;
   return <section className="journey">
     <div className="flex items-center justify-between gap-2">
       <h1 ref={heading} tabIndex={-1}>Review contacts</h1>
@@ -136,15 +141,18 @@ export function ContactReview({ plan, back, browserDemo }: { plan: Enquiry; back
             <p>No one was contacted.</p>
             <SpeechSummary count={view.result.filter(r => r.reply !== "No answer.").length} preferred={plan.responseLanguage} />
           </div> : view.rehearsed ? <p role="status">Test approval verified. Rehearsal only. No call placed.</p> : <>
-            <Button className="primary" disabled={busy || dirty || !view.selected.length}
+            <Button className={direct ? "reset" : "primary"} disabled={busy || dirty || !view.selected.length}
               onClick={() => void send({ type: "simulate", ...ref })}>Run simulation</Button>
-            {view.live && view.canApprove && <label key={view.ticket}>
+            {view.live && view.canApprove && !direct && <label key={view.ticket}>
               <input type="checkbox" checked={confirmed} disabled={busy || dirty}
                 onChange={event => setConfirmed(event.target.checked)} /> I approve one real enquiry call now to {view.contacts.find(c => c.id === view.selected[0])?.name} with only the questions and details shown.
             </label>}
-            <Button className="reset" disabled={busy || dirty || !view.canApprove || (view.live && !confirmed)}
+            {direct && voiceLanguage ? <Button className="primary px-4" disabled={busy || dirty}
+              lang={voiceLanguage} onClick={()=>void send({type:"approve-live",confirm:true,...ref})}>
+              {copyFor(voiceLanguage).call} · {selected?.masked}
+            </Button> : <Button className="reset" disabled={busy || dirty || !view.canApprove || (view.live && !confirmed)}
               onClick={() => void send(view.live ? { type:"approve-live", confirm:true, ...ref } :
-                { type:"approve", ...ref })}>{view.bolna ? "Approve & Call My Number" : "Approve one test call"}</Button>
+                { type:"approve", ...ref })}>{view.bolna ? "Approve & Call My Number" : "Approve one test call"}</Button>}
             <p className="text-sm text-muted">{view.bolna ?
               "Bolna will call only the verified test phone shown above. Each approval allows one attempt." : view.live ?
               "Requires the allowlisted participant, current consent, an open pilot window and unused budget. Callback results are unverified." :

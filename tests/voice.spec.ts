@@ -118,3 +118,67 @@ test("only approved localized text goes to playback, and leaving results stops i
   await page.getByText("Back to plan").click();
   await expect(page.locator("body")).toHaveAttribute("data-stopped","yes");
 });
+
+
+test("Hindi readback, spoken area and confirmation lead only to explicit Marathi call review",async({page})=>{
+  const heard:string[]=[];
+  const replies=["Epson L3251 price","Jalgaon","हाँ।"];
+  let calls=0;
+  let reviewCount=0;
+  const audio=Buffer.from(wav(new Int16Array(3200).fill(120)));
+  await page.route("**/api/speech",async route=>{
+    const req=route.request();
+    if(req.method()==="GET") return route.fulfill({json:{transcription:true,synthesis:true,simulatedTranscript:false}});
+    if(req.headers()["content-type"]==="audio/wav"){
+      expect(req.headers()["x-spoken-language"]).toBe("hi-IN");
+      return route.fulfill({json:{transcript:replies.shift(),simulated:false}});
+    }
+    const body=req.postDataJSON();
+    expect(body.language).toBe("hi-IN");
+    expect(body.approved).toBe(true);
+    heard.push(body.text);
+    return route.fulfill({contentType:"audio/wav",body:audio});
+  });
+  await page.route("**/api/calls/**",route=>{calls++;return route.abort();});
+  await page.route("**/api/review",route=>{
+    reviewCount++;
+    const {brief}=route.request().postDataJSON();
+    expect(brief.businessLanguage).toBe("मराठी");
+    expect(brief.area).toBe("Jalgaon");
+    return route.fulfill({json:{
+      task:crypto.randomUUID(),revision:1,ticket:crypto.randomUUID(),expiresAt:new Date(Date.now()+600000).toISOString(),
+      area:"Jalgaon",limit:1,questions:["Epson L3251 उपलब्ध आहे का?"],disclosures:["Epson L3251"],
+      contacts:[{id:"paper",name:"Test phone",category:"product",area:"Jalgaon",language:"Marathi",
+        source:"directory",eligibility:"eligible",masked:"•••• 0101",updatedAt:"2026-12-27T00:00:00Z"}],
+      live:true,bolna:true,executionId:null,selected:["paper"],result:null,dispatchState:null,canApprove:true,rehearsed:false,
+    }});
+  });
+  await microphone(page);
+  await page.getByRole("button",{name:"Language settings"}).click();
+  await page.getByLabel("Spoken language").selectOption("hi-IN");
+  await page.getByLabel("Business conversation language").selectOption({label:"मराठी"});
+  await page.getByRole("button",{name:"Done"}).click();
+  async function say(name:string){
+    await page.getByRole("button",{name,exact:true}).click();
+    await expect(page.getByRole("meter")).toHaveJSProperty("value",1);
+    await page.getByRole("button",{name:"Stop and transcribe"}).click();
+  }
+  await say("Microphone");
+  await expect(page.getByLabel("Your request")).toHaveValue("Epson L3251 price");
+  await page.getByLabel("Continue with request").click();
+  await expect.poll(()=>heard.length).toBe(1);
+  expect(heard[0]).toContain("किस शहर");
+  expect(heard[0]).toContain("Epson L3251");
+  await say("Speak reply");
+  await expect(page.getByLabel("Your reply")).toHaveValue("Jalgaon");
+  await page.getByLabel("Send reply").click();
+  await expect.poll(()=>heard.length).toBe(2);
+  expect(heard[1]).toContain("Jalgaon");
+  expect(heard[1]).toContain("क्या मैंने सही समझा");
+  expect(reviewCount).toBe(0);
+  await say("Speak reply");
+  await expect(page.getByRole("button",{name:/एक असली कॉल/})).toBeEnabled();
+  expect(reviewCount).toBe(1);
+  expect(calls).toBe(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

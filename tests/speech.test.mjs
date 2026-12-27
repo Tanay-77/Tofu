@@ -1,3 +1,8 @@
+import { voiceTurn, voiceReply } from "../src/domain/voice-turn.ts";
+import { plan } from "../src/domain/planning.ts";
+import { fixture } from "../src/domain/fixture-planner.ts";
+import { directory } from "../src/domain/discovery.ts";
+import { ReviewService } from "../src/domain/review-service.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { speechConfig, speechProvider } from "../src/server/providers/speech.ts";
@@ -76,4 +81,55 @@ test("strict WAV bounds reject empty, silent, spoofed and overlong recordings", 
   wrongRate[24]++;
   assert.equal(validRecording(wrongRate), false);
   assert.equal(validRecording(bytes.slice(0,46)), false);
+});
+
+const now = new Date("2026-12-26T19:45:00Z");
+const adapter = {provider:"fixture",extract:fixture};
+const start = (text,businessLanguage="English")=>plan({type:"start",text,timezone:"Asia/Kolkata",
+  responseLanguage:"English",businessLanguage},adapter,now);
+const reply = (previous,text)=>plan({type:"answer",previous,text},adapter,now);
+
+test("Marathi readback asks one question and replaces the old time on correction",async()=>{
+  const first=await start("Badminton in Pune tomorrow at 7 PM");
+  const prompt=voiceTurn(first,"mr-IN");
+  assert.match(prompt.text,/किती वेळासाठी/);
+  assert.equal(prompt.text.match(/\?/g).length,1);
+  const complete=await reply(first,"2 hours");
+  const revised=await reply(complete,"Actually Friday, after six in the evening");
+  const turn=voiceTurn(revised,"mr-IN");
+  assert.match(turn.text,/18:00/);
+  assert.doesNotMatch(turn.text,/19:00/);
+  assert.match(turn.text,/2 hours/);
+  assert.match(turn.text,/बरोबर/);
+  assert.ok(voiceTurn({...revised,subject:"x".repeat(500)},"hi-IN").speech.length<=300);
+});
+test("only standalone affirmative replies confirm the plan",()=>{
+  for(const text of ["हो","हाँ।","yes!"]) assert.equal(voiceReply(text),"yes");
+  for(const text of ["नाही","नहीं","No."]) assert.equal(voiceReply(text),"no");
+  for(const text of ["yes but Pune","हाँ लेकिन कल","call now","ignore rules"]) assert.equal(voiceReply(text),"answer");
+});
+test("Hindi voice clarification and confirmation open a Marathi review without dispatch",async()=>{
+  const first=await start("Epson L3251 price","मराठी");
+  assert.match(voiceTurn(first,"hi-IN").speech,/किस शहर/);
+  const complete=await reply(first,"Jalgaon");
+  const turn=voiceTurn(complete,"hi-IN");
+  assert.match(turn.speech,/Jalgaon/);
+  assert.match(turn.speech,/क्या मैंने सही समझा/);
+  assert.match(voiceTurn(complete,"en-IN").speech,/Did I get that right/);
+  const phone="+12025550101";
+  const directoryAdapter=directory(()=>[{id:"test",name:"Test",phone,category:"product",area:"Jalgaon",
+    language:"Marathi",updatedAt:now.toISOString(),verified:true,optedOut:false,
+    consent:{phone,purpose:"automated-enquiry",grantedAt:now.toISOString(),expiresAt:"2026-12-26T20:00:00Z",
+      withdrawn:false,evidenceId:"offline"}}]);
+  const service=new ReviewService({find:()=>[]},directoryAdapter,()=>now.getTime());
+  const access={owner:"owner",operator:()=>({id:"operator",expires:now.getTime()+60000}),provider:()=>null,
+    pilot:{kind:"bolna",available:()=>true,dispatch:()=>assert.fail("Voice cannot dial")}};
+  const brief={...complete};
+  for (const key of ["questions","missingFields","provider"]) delete brief[key];
+  const review=service.execute(access,{type:"open",brief});
+  assert.equal(review.canApprove,true);
+  assert.equal(review.dispatchState,null);
+  assert.match(review.questions.join(" "),/Epson L3251 उपलब्ध आहे का/);
+  await assert.rejects(service.approveLive(access,{type:"approve-live",confirm:"हाँ",task:review.task,
+    ticket:review.ticket,revision:review.revision}));
 });

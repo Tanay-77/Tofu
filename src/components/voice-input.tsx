@@ -78,6 +78,7 @@ export function useVoiceInput({ simulated, language, accept }: {
       if (!response.ok) throw new Error();
       const result = transcriptResponse.parse(await response.json());
       if (current.current !== attempt) return;
+      if (result.simulated !== simulated) return fail("Transcription mode changed. Reload the page to continue.");
       current.current = null;
       setPhase("ready");
       accept(result.transcript, result.simulated);

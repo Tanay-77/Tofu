@@ -232,6 +232,8 @@ test("Bolna receives reviewed multilingual requirements without original draft o
     },
   };
   const view = s.service.execute(s.access, {type:"open",brief:{ ...brief, mandatory:["under ₹15,000"], businessLanguage:"मराठी" }})!;
+  expect(view.questions.join(" ")).toContain("उपलब्ध आहे का");
+  expect(view.questions.join(" ")).toContain("Epson L3250");
   const selected = s.select(view);
   const result = await s.service.approveLive(s.access,{type:"approve-live",confirm:true,...ref(selected)});
   expect(result.executionId).toBe("39af834f-22ee-4240-b76b-8802728efcb1");

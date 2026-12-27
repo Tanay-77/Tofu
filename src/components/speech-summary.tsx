@@ -24,14 +24,9 @@ function summary(language: Language, count: number, best?: string) {
     (best ? best + " gave the lowest confirmed total among complete replies." : "No option has been confirmed yet.");
 }
 
-export function SpeechSummary({ count, best, preferred }: { count: number; best?: string; preferred?: string }) {
-  const { synthesis } = useSpeech();
-  const [language, setLanguage] = useState<Language>(
-    /marathi|मराठी|mr-IN/i.test(preferred ?? "") ? "mr-IN" : /hindi|हिन्दी|हिंदी|hi-IN/i.test(preferred ?? "") ? "hi-IN" : "en-IN");
+export function usePlayback(text:string, language:Language) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [approved, setApproved] = useState("");
-  const text = summary(language, count, best);
   const active = useRef<AbortController | null>(null);
 
   function stop() {
@@ -46,16 +41,16 @@ export function SpeechSummary({ count, best, preferred }: { count: number; best?
       window.removeEventListener("pagehide", stop);
       window.removeEventListener("popstate", stop);
       active.current?.abort();
+      active.current = null;
     };
-  }, [text]);
+  }, [text, language]);
 
-  async function listen() {
-    if (!synthesis || approved !== text || active.current) return;
+  async function play() {
+    if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
     setFailed(false);
-    setApproved("");
     try {
       const response = await fetch("/api/speech", {
         method:"POST", headers:{ "Content-Type":"application/json" },
@@ -81,6 +76,22 @@ export function SpeechSummary({ count, best, preferred }: { count: number; best?
     } catch {
       if (!controller.signal.aborted) { stop(); setFailed(true); }
     }
+  }
+
+  return {busy,failed,play,stop};
+}
+
+export function SpeechSummary({ count, best, preferred }: { count: number; best?: string; preferred?: string }) {
+  const { synthesis } = useSpeech();
+  const [language, setLanguage] = useState<Language>(
+    /marathi|मराठी|mr-IN/i.test(preferred ?? "") ? "mr-IN" : /hindi|हिन्दी|हिंदी|hi-IN/i.test(preferred ?? "") ? "hi-IN" : "en-IN");
+  const [approved, setApproved] = useState("");
+  const text = summary(language, count, best);
+  const { busy, failed, play, stop } = usePlayback(text,language);
+  function listen() {
+    if (!synthesis || approved !== text) return;
+    setApproved("");
+    void play();
   }
 
   return <div className="voice-controls grid gap-2">

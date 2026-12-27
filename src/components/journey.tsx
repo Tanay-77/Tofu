@@ -5,6 +5,7 @@ import { RotateCcw } from "lucide-react";
 import { choice, matchScenario } from "@/demo/scenarios";
 import { draft, isPending, ready, transition, type TaskStatus } from "@/domain/task";
 import { Button } from "./ui/primitives";
+import type { VoiceSession } from "@/domain/voice-turn";
 import { Composer } from "./composer";
 import { Mascot } from "./mascot";
 import { Planner, type Start } from "./planner";
@@ -17,6 +18,7 @@ const titles: Record<TaskStatus, string> = {
 };
 
 export function Journey({ external, browserDemo }: { external: boolean; browserDemo:boolean }) {
+  const [session,setSession] = useState<VoiceSession>();
   const [start, setStart] = useState<Start>();
   const [task, dispatch] = useReducer(transition, draft);
   const sequence = useRef(0);
@@ -50,13 +52,13 @@ export function Journey({ external, browserDemo }: { external: boolean; browserD
     return () => window.clearTimeout(timer);
   }, [running, current, scenario, requirements, task.mode]);
 
-  if (start) return <Planner browserDemo={browserDemo} start={start} reset={() => setStart(undefined)} />;
+  if (start) return <Planner session={session} browserDemo={browserDemo} start={start} reset={() => setStart(undefined)} />;
   if (!scenario || status === "draft") return (
     <section className="home">
       <Mascot />
       <h1>What can I take off your <span>plate?</span></h1>
       <p className="tagline">You ask. Tofu calls.</p>
-      <Composer external={external} onPlan={setStart} onSubmit={plan => dispatch({ type: "submit", id: "local-" + ++sequence.current, plan })} />
+      <Composer external={external} onPlan={(request,voice) => { setSession(voice); setStart(request); }} onSubmit={plan => dispatch({ type: "submit", id: "local-" + ++sequence.current, plan })} />
     </section>
   );
 

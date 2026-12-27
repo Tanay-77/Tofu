@@ -50,6 +50,8 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 - [x] Add bounded recording, a level meter, cancellation, editable transcripts and a session-protected speech route. Keep authorization separate.
 - [x] Choose spoken, business and summary languages independently. Require explicit approval of the displayed text for playback.
 - [x] Verify mocked speech responses, failures, audio validation, track cleanup and desktop and mobile journeys.
+- [x] Add English, Hindi and Marathi readback and voice clarification. Test corrections and the boundary between spoken confirmation and live approval offline.
+- [ ] Verify spoken planning in desktop and mobile browsers and check the configured agent’s language support.
 
 ### Pending live research with dialing disabled
 

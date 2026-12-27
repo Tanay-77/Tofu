@@ -87,7 +87,7 @@ The server binds a single-use approval to the full snapshot, including owner, op
 
 ## Stage 05 speech
 
-The speech capability and upload route is separate from planning, discovery and approval. Its short-lived browser session cannot authorize other actions. An AudioWorklet supplies mono PCM and level measurements. The composer displays the editable transcript before submission. Speech input, business conversation and summary language are independent. Only the selected, explicitly approved summary text is synthesized. Playback and outstanding requests stop on unmount or navigation. [Speech contracts and verification](SPEECH.md) lists the environment, official API references and bounds.
+The speech capability and upload route is separate from planning, discovery and approval. Its short-lived browser session cannot authorize other actions. An AudioWorklet supplies mono PCM and level measurements. The composer displays the editable transcript before submission. Speech input, business conversation and summary language are independent. Sending a live transcript starts spoken planning in the chosen input language. Each prompt reads back validated facts and asks one question. Spoken agreement opens review only. An unchanged, eligible voice review requires a separate explicit call button press. Summary playback remains independently opt-in. Playback and outstanding requests stop on unmount or navigation. [Speech contracts and verification](SPEECH.md) lists the environment, official API references and bounds.
 
 ## Stage 06 instant outbound pilot
 

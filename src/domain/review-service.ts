@@ -1,5 +1,6 @@
 import type { Pilot, DispatchState } from "./voice-call";
 import type { Brief } from "./enquiry.ts";
+import { subjectOf, timingOf } from "./voice-turn.ts";
 import { review } from "./planning.ts";
 import { eligible, type Candidate, type Discovery } from "./discovery.ts";
 import { reviewCommand, reviewView, type Reference, type ReviewView } from "./review-contract.ts";
@@ -45,9 +46,42 @@ function describe(b: Brief, bolna: boolean) {
   return [...new Set(details.filter((v): v is string => !!v))];
 }
 
+function localQuestions(b:Brief, language:"hi-IN"|"mr-IN") {
+  const hi = language==="hi-IN";
+  const item = subjectOf(b);
+  const when = timingOf(b,language);
+  const place = b.area + (hi ? " में" : " मध्ये");
+  const request = [place,when,item].filter(Boolean).join(" ");
+  const lines = hi ? [
+    "नमस्ते, मैं टोफू हूँ, एक एआई सहायक। क्या मैं एक जानकारी के लिए आपसे बात कर सकता हूँ?",
+    "आप किस भाषा में बात करना चाहेंगे?", "क्या "+request+" उपलब्ध है?",
+  ] : [
+    "नमस्कार, मी टोफू, एक एआय सहाय्यक आहे. एका चौकशीसाठी बोलू शकतो का?",
+    "तुम्हाला कोणत्या भाषेत बोलायला आवडेल?", request+" उपलब्ध आहे का?",
+  ];
+  const category = b.facts.category;
+  if (b.intent==="price" || category==="product" || category==="court")
+    lines.push(hi ? item+" की सभी टैक्स और शुल्क मिलाकर कुल कीमत कितनी है?" : item+" साठी कर आणि शुल्क धरून एकूण किती पैसे होतील?");
+  if (category==="gym") {
+    lines.push(hi ? "जिम कितने बजे खुलता है?" : "जिम किती वाजता उघडते?");
+    if (b.intent!=="price") lines.push(hi ? "सभी शुल्क मिलाकर सदस्यता कितने की है?" : "सगळे शुल्क धरून सदस्यत्व कितीला मिळेल?");
+  }
+  if (category==="housing") lines.push(...(hi ? ["किराए में क्या शामिल है?", "डिपॉज़िट कितना है?"] :
+    ["भाड्यात काय समाविष्ट आहे?", "डिपॉझिट किती आहे?"]));
+  if (category==="general" && b.intent==="details")
+    lines.push(hi ? item+" में क्या शामिल है?" : item+" मध्ये काय समाविष्ट आहे?");
+  for (const condition of b.mandatory)
+    lines.push((hi ? "क्या यह शर्त पूरी हो सकती है — " : "ही अट पूर्ण होईल का — ")+condition+"?");
+  for (const preference of b.preferences)
+    lines.push((hi ? "क्या यह विकल्प मिल सकता है — " : "हा पर्याय मिळेल का — ")+preference+"?");
+  return [...new Set(lines)];
+}
+
 function questions(b: Brief, bolna: boolean, defaults: string[]) {
   const intro = ["I’m Tofu, an AI assistant. May I ask about an enquiry?", "Which language do you prefer?"];
   if (!bolna) return [...intro, ...defaults];
+  if (b.businessLanguage==="हिन्दी") return localQuestions(b,"hi-IN");
+  if (b.businessLanguage==="मराठी") return localQuestions(b,"mr-IN");
   const w = b.timeWindow;
   const time = w && [w.relation, w.from, w.relation === "between" && "and", w.until, b.timezone].filter(Boolean).join(" ");
   const detail = Object.entries(b.facts).find(([key]) => key !== "category")?.[1];

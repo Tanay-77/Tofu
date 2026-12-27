@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { briefSchema, commandSchema, enquirySchema, prompts, type Brief, type Enquiry } from "@/domain/enquiry";
 import { fixture } from "@/domain/fixture-planner";
+import type { VoiceSession } from "@/domain/voice-turn";
+import { VoiceConversation } from "./voice-conversation";
 import { ContactReview } from "./contact-review";
 import { Button } from "./ui/primitives";
 
@@ -93,7 +95,7 @@ function Editor({ start, plan, save, busy }: {
   );
 }
 
-export function Planner({ start, reset, browserDemo }: { start: Start; reset: () => void; browserDemo:boolean }) {
+export function Planner({ start, reset, browserDemo, session }: { session?:VoiceSession; start: Start; reset: () => void; browserDemo:boolean }) {
   const [plan, setPlan] = useState<Enquiry>();
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(true);
@@ -121,10 +123,16 @@ export function Planner({ start, reset, browserDemo }: { start: Start; reset: ()
       void run(start);
     }
   }, [start]);
-  if (reviewing && plan) return <ContactReview key={String(browserDemo)} browserDemo={browserDemo} plan={plan} back={area => {
+  if (reviewing && plan) return <ContactReview voiceLanguage={session?.language} key={String(browserDemo)} browserDemo={browserDemo} plan={plan} back={area => {
     setPlan({ ...plan, area });
     setReviewing(false);
   }} />;
+  if (session && !editing) {
+    if (busy || !plan) return <p role="status">Checking details…</p>;
+    return <VoiceConversation plan={plan} session={session} reset={reset}
+      edit={()=>setEditing(true)} review={()=>setReviewing(true)}
+      answer={text=>{setAnswer(text);void run({type:"answer",previous:plan,text});}} />;
+  }
   const time = plan?.timeWindow;
   return <section className="journey">
     <div className="flex items-center justify-between">

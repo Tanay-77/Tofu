@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, CalendarDays, ChevronDown, Dumbbell, Globe2, Mic, ShoppingBag, Square, X } from "lucide-react";
 import { languages, type Language } from "@/domain/speech";
+import type { VoiceSession } from "@/domain/voice-turn";
 import { Dialog } from "./ui/dialog";
 import { useVoiceInput } from "./voice-input";
 import { useSpeech } from "./speech-summary";
@@ -13,7 +14,7 @@ import type { Plan } from "@/domain/task";
 
 const icons = [ShoppingBag, CalendarDays, Dumbbell];
 
-export function Composer({ onSubmit, onPlan, external }: { external: boolean; onPlan: (start: Start) => void; onSubmit: (plan: Plan) => void }) {
+export function Composer({ onSubmit, onPlan, external }: { external: boolean; onPlan: (start: Start, session?: VoiceSession) => void; onSubmit: (plan: Plan) => void }) {
   const [draft, setDraft] = useState("");
   const [language, setLanguage] = useState<NonNullable<Start["businessLanguage"]>>("English");
   const [sample, setSample] = useState("");
@@ -21,6 +22,7 @@ export function Composer({ onSubmit, onPlan, external }: { external: boolean; on
   const request = draft.trim();
   const speech = useSpeech();
   const [spoken, setSpoken] = useState<Language>("en-IN");
+  const [customCallLanguage,setCustomCallLanguage] = useState(false);
   const [settings, setSettings] = useState(false);
   const [transcript, setTranscript] = useState<"live" | "mock">();
   const voice = useVoiceInput({
@@ -33,6 +35,7 @@ export function Composer({ onSubmit, onPlan, external }: { external: boolean; on
       requestAnimationFrame(() => input.current?.focus());
     },
   });
+  const conversation = transcript === "live";
   const recording = voice.phase !== "ready";
   const listening = voice.phase === "recording";
   useLayoutEffect(() => {
@@ -51,9 +54,10 @@ export function Composer({ onSubmit, onPlan, external }: { external: boolean; on
         if (blocked) return;
         const scenario = matchScenario(request);
         if (scenario && sample === request) onSubmit(createPlan(scenario, request, language));
-        else onPlan({ type: "start", text: request, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, responseLanguage: "English", businessLanguage: language });
+        else onPlan({ type: "start", text: request, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, responseLanguage: "English", businessLanguage: language },
+          conversation ? { language:spoken, readAloud:speech.synthesis } : undefined);
       }}>
-        {transcript && <p className="eyebrow text-left">{transcript === "live" ? "Live transcript" : "Sample transcript"}</p>}
+        {transcript && <p className="eyebrow text-left">{conversation ? speech.synthesis ? "Live transcript · Send to hear Tofu’s replies via Sarvam" : "Live transcript" : "Sample transcript"}</p>}
         <Input ref={input} aria-label="Your request" disabled={recording} rows={3} maxLength={transcript ? undefined : 500} value={draft}
           placeholder="What would you like me to call about?"
           onChange={event => { setDraft(event.target.value); setSample(""); voice.clearError(); }} />
@@ -91,13 +95,17 @@ export function Composer({ onSubmit, onPlan, external }: { external: boolean; on
       {settings && <Dialog title="Languages" onClose={() => setSettings(false)}>
         <div className="grid gap-3 text-left">
           {speech.transcription && <label className="language-option">I speak
-            <select aria-label="Spoken language" value={spoken} onChange={e => setSpoken(e.target.value as Language)}>
+            <select aria-label="Spoken language" value={spoken} onChange={e => {
+                const next = e.target.value as Language;
+                setSpoken(next);
+                if (!customCallLanguage) setLanguage(languages[next]);
+              }}>
               {Object.entries(languages).map(([code,label]) => <option key={code} value={code}>{label}</option>)}
             </select>
           </label>}
           <label className="language-option">Tofu calls in
             <select aria-label="Business conversation language" value={language}
-              onChange={e => setLanguage(e.target.value as typeof language)}>
+              onChange={e => { setCustomCallLanguage(true); setLanguage(e.target.value as typeof language); }}>
               {Object.entries(languages).map(([code,label]) => <option key={code}>{label}</option>)}
             </select>
           </label>

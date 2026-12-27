@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const languages = { "en-IN": "English", "hi-IN": "हिन्दी", "mr-IN": "मराठी" };
+export const languages = { "en-IN": "English", "hi-IN": "हिन्दी", "mr-IN": "मराठी" } as const;
 export const languageCode = z.enum(["en-IN","hi-IN","mr-IN"]);
 export type Language = z.infer<typeof languageCode>;
 export const capabilities = z.strictObject({
