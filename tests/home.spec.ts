@@ -182,3 +182,17 @@ test("mocked live confirmation waits through disconnection and shows only actual
   expect(starts).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("a failed plan suggests editable product details and waits for manual confirmation",async({page})=>{
+  await page.route("**/api/plan",route=>route.fulfill({status:502}),{times:1});
+  await page.goto("/");
+  await page.getByLabel("Your request").fill("Epson ka L3251 printer lena hai Jalgaon mein, kya bhav hai?");
+  await page.getByLabel("Continue with request").click();
+  await expect(page.getByText(/suggestions from local rules/)).toBeVisible();
+  await expect(page.getByLabel("Exact model")).toHaveValue("Epson L3251");
+  await expect(page.getByLabel("City or area")).toHaveValue("Jalgaon");
+  await expect(page.getByLabel("Goal")).toHaveValue("price");
+  await expect(page.getByText("Review contacts")).toHaveCount(0);
+  await page.getByText("Save details").click();
+  await expect(page.getByText("Review contacts")).toBeEnabled();
+});

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { briefSchema, commandSchema, enquirySchema, prompts, type Brief, type Enquiry } from "@/domain/enquiry";
+import { fixture } from "@/domain/fixture-planner";
 import { ContactReview } from "./contact-review";
 import { Button } from "./ui/primitives";
 
@@ -26,7 +27,11 @@ const intents = { price: "Compare prices", details: "Check details", availabilit
 function Editor({ start, plan, save, busy }: {
   start: Start; plan?: Enquiry; save: (cmd: Command) => void; busy: boolean;
 }) {
-  const [category, setCategory] = useState<Brief["facts"]["category"]>(plan?.facts.category ?? "general");
+  // A failed first turn can suggest editable fields from the user's own text only.
+  // No unverified provider data enters the editor or a review.
+  const [hint] = useState(() => !plan ? fixture(start.text) : null);
+  const facts = plan?.facts ?? hint?.facts;
+  const [category, setCategory] = useState<Brief["facts"]["category"]>(facts?.category ?? "general");
   const [invalid, setInvalid] = useState(false);
   const [key, title] = labels[category];
   const window = plan?.timeWindow;
@@ -51,32 +56,37 @@ function Editor({ start, plan, save, busy }: {
       if (result.success) save({ type: "edit", brief: result.data });
     }}>
       <h2>Edit details</h2>
-      <label>Looking for<input name="subject" required defaultValue={plan?.subject ?? ""} /></label>
+      <label>Looking for<input name="subject" required defaultValue={plan?.subject ?? hint?.subject ?? ""} /></label>
       <label>Category<select value={category} onChange={e => setCategory(e.target.value as typeof category)}>
         {Object.keys(labels).map(k => <option key={k}>{k}</option>)}
       </select></label>
       {category !== "general" && <label key={key}>{title}<input name={key}
-        defaultValue={plan?.facts.category === category ? Object.values(plan.facts)[1] ?? "" : ""} /></label>}
-      <label>Goal<select name="intent" defaultValue={plan?.intent}>
+        defaultValue={facts?.category === category ? Object.values(facts)[1] ?? "" : ""} /></label>}
+      <label>Goal<select name="intent" defaultValue={plan?.intent ?? hint?.intent ?? "details"}>
         {Object.entries(intents).map(([k,v]) => <option key={k} value={k}>{v}</option>)}
       </select></label>
-      <label>City or area<input name="area" defaultValue={plan?.area ?? ""} /></label>
-      <label>Time zone<input name="zone" required defaultValue={plan?.timezone ?? start.timezone} /></label>
-      <label>Date<input type="date" name="date" defaultValue={plan?.date ?? ""} /></label>
-      <label><input type="checkbox" name="needsDate" defaultChecked={plan?.needsDate} /> Date matters</label>
-      <label>Start<select name="relation" defaultValue={window?.relation === "after" ? "after" : "at"}>
-        <option value="at">At</option><option value="after">After</option>
-      </select><input type="time" name="from" defaultValue={window?.from ?? ""} /></label>
-      <label>Before<input type="time" name="until" defaultValue={window?.until ?? ""} /></label>
-      <label><input type="checkbox" name="needsTime" defaultChecked={plan?.needsTime} /> Time matters</label>
-      <label>Must have, one per line<textarea name="mandatory" defaultValue={plan?.mandatory.join("\n")} /></label>
-      <label>Nice to have, one per line<textarea name="preferences" defaultValue={plan?.preferences.join("\n")} /></label>
-      <label>Request language<input name="source" required defaultValue={plan?.sourceLanguage ?? "Unknown"} /></label>
-      <label>Business conversation language<select name="business" defaultValue={plan?.businessLanguage ?? start.businessLanguage}>
-        <option>English</option><option>हिन्दी</option><option>मराठी</option>
-      </select></label>
-      <label>Summary language<input name="language" required defaultValue={plan?.responseLanguage ?? start.responseLanguage} /></label>
-      <label>Maximum places<input type="number" min="1" max="10" name="limit" required defaultValue={plan?.maximumContacts ?? 3} /></label>
+      <label>City or area<input name="area" defaultValue={plan?.area ?? hint?.area ?? ""} /></label>
+      <details open={!!(plan?.needsDate || plan?.needsTime || plan?.date || window || hint?.day || hint?.time || hint?.slot)}>
+        <summary>Timing, languages and other details</summary>
+        <div className="mt-3 grid gap-3">
+          <label>Time zone<input name="zone" required defaultValue={plan?.timezone ?? start.timezone} /></label>
+          <label>Date<input type="date" name="date" defaultValue={plan?.date ?? ""} /></label>
+          <label><input type="checkbox" name="needsDate" defaultChecked={plan?.needsDate} /> Date matters</label>
+          <label>Start<select name="relation" defaultValue={window?.relation === "after" ? "after" : "at"}>
+            <option value="at">At</option><option value="after">After</option>
+          </select><input type="time" name="from" defaultValue={window?.from ?? ""} /></label>
+          <label>Before<input type="time" name="until" defaultValue={window?.until ?? ""} /></label>
+          <label><input type="checkbox" name="needsTime" defaultChecked={plan?.needsTime} /> Time matters</label>
+          <label>Must have, one per line<textarea name="mandatory" defaultValue={(plan?.mandatory ?? hint?.mandatory)?.join("\n")} /></label>
+          <label>Nice to have, one per line<textarea name="preferences" defaultValue={(plan?.preferences ?? hint?.preferences)?.join("\n")} /></label>
+          <label>Request language<input name="source" required defaultValue={plan?.sourceLanguage ?? hint?.sourceLanguage ?? "Unknown"} /></label>
+          <label>Business conversation language<select name="business" defaultValue={plan?.businessLanguage ?? start.businessLanguage}>
+            <option>English</option><option>हिन्दी</option><option>मराठी</option>
+          </select></label>
+          <label>Summary language<input name="language" required defaultValue={plan?.responseLanguage ?? hint?.responseLanguage ?? start.responseLanguage} /></label>
+          <label>Maximum places<input type="number" min="1" max="10" name="limit" required defaultValue={plan?.maximumContacts ?? hint?.maximumContacts ?? 3} /></label>
+        </div>
+      </details>
       {invalid && <p role="alert">Check the time zone, start and end times, and length of each detail.</p>}
       <Button className="primary" type="submit" disabled={busy}>Save details</Button>
     </form>
@@ -126,7 +136,7 @@ export function Planner({ start, reset, browserDemo }: { start: Start; reset: ()
         <p className="eyebrow">Planning only · No calls or bookings at this step</p>
         <p className="bubble">{start.text}</p>
         {busy && <p role="status">Checking details…</p>}
-        {failed && <p role="alert">I couldn’t verify the plan. Your request is here. Edit the details manually.</p>}
+        {failed && <p role="alert">{plan ? "I couldn’t verify the update. Your previous details are here." : "I couldn’t verify the plan. Check the suggestions from local rules before saving."}</p>}
         {plan && !editing && <form className="grid gap-3" onSubmit={e => {
           e.preventDefault();
           void run({ type: "answer", previous: plan, text: answer });

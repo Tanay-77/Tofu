@@ -1,3 +1,4 @@
+import { productModel } from "./product-mentions.ts";
 import type { Extraction } from "./enquiry";
 
 function parseTime(text: string, answering: boolean): Extraction["time"] {
@@ -34,8 +35,9 @@ export function fixture(text: string, field?: string): Extraction {
   const time = parseTime(text, field === "time");
   const slot = /\bslot|appointment|court|badminton|अपॉइंटमेंट/i.test(text);
   const locationText = text.replace(/(?:reply|respond|answer) in [\p{L}\p{M}]+/giu, "");
-  const area = locationText.match(/\b(?:in|near|around)\s+(?!me\b|the\b|morning|evening)([\p{L}\p{M}.'-]+(?: +(?!(?:at|for|that|under|with|before|after|tomorrow|today|on|from|and|near|please)\b)[\p{L}\p{M}'-]+)*)/iu)?.[1]?.replace(/\.$/,"");
-  const model = text.match(/\b(?:Epson|Canon|HP|Brother|Sony|Samsung|Dell)\s+[\w-]*\d[\w-]*|\b[A-Za-z]+-?\d{3,}[\w-]*/i)?.[0];
+  const area = locationText.match(/\b(?:in|near|around)\s+(?!me\b|the\b|morning|evening)([\p{L}\p{M}.'-]+(?: +(?!(?:at|for|that|under|with|before|after|tomorrow|today|on|from|and|near|please)\b)[\p{L}\p{M}'-]+)*)/iu)?.[1]?.replace(/\.$/,"")
+    ?? locationText.match(/\b(Jalgaon|Pune|Mumbai|Delhi|Koramangala|Bengaluru)\s+(?:mein\b|me\b|में(?=\s|[,?.!]|$))/i)?.[1];
+  const model = productModel(text);
   const duration = text.match(/\b\d+(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?)\b/i)?.[0] ?? null;
   const membership = text.match(/\b\d+\s*(?:months?|years?)\b/i)?.[0] ?? null;
   const meals = text.match(/(?:with|without) (?:food|meals)/i)?.[0] ?? null;
@@ -70,6 +72,6 @@ export function fixture(text: string, field?: string): Extraction {
     sourceLanguage, responseLanguage, day, time, slot, facts, subject,
     area: area ?? (field === "area" && bare && !subject ? text.replace(/^actually,?\s+/i, "") : null),
     maximumContacts: count ? Number(count) : null, mandatory, preferences,
-    intent: /price|cheapest|cost|कीमत/i.test(text) ? "price" : slot || /available|stock/i.test(text) ? "availability" : null,
+    intent: /price|cheapest|cost|कीमत|भाव|\bbhaa?v\b/i.test(text) ? "price" : slot || /available|stock/i.test(text) ? "availability" : null,
   };
 }

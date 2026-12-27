@@ -56,15 +56,37 @@ function mergeFacts(old: Brief["facts"] | undefined, next: Extraction["facts"]) 
   return next;
 }
 
+// Permit grammatical links in a name, but never jump over a correction,
+// negation, quantity or arbitrary intervening words to construct a match.
+function mentioned(text: string, value: string, model = false) {
+  const compact = text.replace(/\s+/gu, " ");
+  const phrase = value.replace(/\s+/gu, " ");
+  const variants = [compact, compact.replace(/ (?:ka|ki|ke|का|की|के|चा|ची|चे) /giu, " ")];
+  return variants.some(source => {
+    if (!model) return source.includes(phrase);
+    for (let at = source.indexOf(phrase); at >= 0; at = source.indexOf(phrase,at+1)) {
+      const before = source[at-1] ?? "";
+      const after = source[at+phrase.length] ?? "";
+      if (!/[\p{L}\p{M}\d_-]/u.test(before+after)) return true;
+    }
+    return false;
+  });
+}
+
 export async function plan(input: unknown, adapter: Planner, now = new Date()): Promise<Enquiry> {
   const cmd = commandSchema.parse(input);
   if (cmd.type === "edit") return review(cmd.brief, "manual");
   const old = cmd.type === "answer" ? cmd.previous : undefined;
   const field = old?.missingFields[0];
   const change = extractionSchema.parse(await adapter.extract(cmd.text, field));
-  // Preserve exact evidence. A provider cannot invent an area, name, model or unit.
-  for (const span of [change.subject, change.area, ...change.mandatory, ...change.preferences,
-    ...Object.entries(change.facts ?? {}).filter(([key]) => key !== "category").map(([, value]) => value)]) {
+  if (change.subject && !mentioned(cmd.text,change.subject)) throw new Error("Missing subject evidence");
+  for (const [key,value] of Object.entries(change.facts ?? {})) {
+    if (key === "category" || !value) continue;
+    const supported = key === "model" || key === "service"
+      ? mentioned(cmd.text,value,key === "model") : cmd.text.includes(value);
+    if (!supported) throw new Error("Missing fact evidence");
+  }
+  for (const span of [change.area, ...change.mandatory, ...change.preferences]) {
     if (span && !cmd.text.includes(span)) throw new Error("Missing evidence");
   }
   const timezone = cmd.type === "start" ? cmd.timezone : cmd.previous.timezone;

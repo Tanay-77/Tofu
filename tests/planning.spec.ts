@@ -107,3 +107,21 @@ test("reject rate limits, truncated responses and invalid JSON without fixture f
     await expect(start(request, "UTC", { provider: "sarvam", extract: () => readCompletion(response) })).rejects.toThrow();
   }
 });
+
+test("mixed-language price requests preserve the named brand, model and area",async()=>{
+  const text="Tofu mujhe Epson ka L3251 printer lena hai Jalgaon mein, kya tum pata laga sakte ho kya bhav chalu hai?";
+  for (const provider of [adapter,{provider:"sarvam" as const,extract:()=>({...fixture(text),subject:"Epson L3251 printer"})}]) {
+    expect(await start(text,"Asia/Calcutta",provider)).toMatchObject({
+      facts:{category:"product",model:"Epson L3251"},intent:"price",area:"Jalgaon",missingFields:[],
+    });
+  }
+});
+
+test("grammar is flexible but model substitutions and truncated IDs fail",async()=>{
+  const text="Canon का G3010 printer Pune में क्या भाव है?";
+  expect((await start(text)).facts).toEqual({category:"product",model:"Canon G3010"});
+  for(const model of ["Canon G301","Canon G3011","Canon G3010x"]) {
+    await expect(start(text,"UTC",{provider:"sarvam",extract:()=>({...fixture(text),facts:{category:"product",model}})})).rejects.toThrow();
+  }
+  await expect(start("Canon nahi G3010","UTC",{provider:"sarvam",extract:()=>fixture(text)})).rejects.toThrow();
+});
