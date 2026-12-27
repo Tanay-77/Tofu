@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { briefSchema, type Enquiry } from "@/domain/enquiry";
 import { reviewView, type ReviewCommand, type ReviewView } from "@/domain/review-contract";
+import { LiveCallResults } from "./live-call-results";
 import { SpeechSummary } from "./speech-summary";
 import { Button } from "./ui/primitives";
 
@@ -8,17 +9,26 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
   const [view, setView] = useState<ReviewView>();
   const [area, setArea] = useState(plan.area ?? "");
   const [busy, setBusy] = useState(true);
+  const [confirmed, setConfirmed] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const [failed, setFailed] = useState(false);
   const opened = useRef(false);
+  const started = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   async function send(command: ReviewCommand) {
+    const liveStart = command.type === "approve-live" && view?.bolna;
+    if (liveStart) {
+      if (started.current) return;
+      started.current = true;
+    }
     setBusy(true);
+    setConfirmed(false);
     if (command.type === "select") {
       setView(previous => previous && { ...previous, selected: command.selected, canApprove: false });
     }
     try {
-      const response = await fetch("/api/review", {
+      const response = await fetch(liveStart ? "/api/calls/start" : "/api/review", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command),
       });
       if (!response.ok) throw new Error();
@@ -30,6 +40,7 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
       setView(next);
       setArea(next.area);
     } catch {
+      setUncertain(command.type === "approve-live");
       setFailed(true);
     } finally { setBusy(false); }
   }
@@ -43,7 +54,7 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
   }, [plan]);
 
   const ref = view && { task: view.task, revision: view.revision, ticket: view.ticket };
-  const locked = busy || !!view?.result || view?.rehearsed;
+  const locked = busy || !!view?.dispatchState || !!view?.result || view?.rehearsed;
   const dirty = area !== view?.area;
   return <section className="journey">
     <div className="flex items-center justify-between gap-2">
@@ -53,7 +64,7 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
         else void send({ type: "close", ...ref });
       }}>Back to plan</Button>
     </div>
-    {failed ? <p className="bubble mt-5" role="alert">This review is unavailable or expired. Return to your plan to review it again.</p> :
+    {failed ? <p className="bubble mt-5" role="alert">{uncertain ? "Dispatch could not be confirmed. Do not retry. Have the operator check the attempt record." : "This review is unavailable or expired. Return to your plan to review it again."}</p> :
       view && ref ? <div className="workspace">
         <section className="panel enquiry">
           <form className="grid gap-2" onSubmit={e => {
@@ -65,7 +76,7 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
             <Button type="submit" className="reset" disabled={locked || !dirty || !area.trim()}>Change area</Button>
           </form>
           <h2>Who to ask · {view.selected.length} selected</h2>
-          {!view.contacts.length && <p role="status">No matches in this area. Try another area.</p>}
+          {!view.contacts.length && <p role="status">{view.bolna ? "Open Test Call Setup to check consent, then reopen this review." : "No matches in this area. Try another area."}</p>}
           {view.contacts.map(c => {
             const checked = view.selected.includes(c.id);
             return <label key={c.id} className="recipient">
@@ -83,14 +94,20 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
           })}
         </section>
         <section className="panel">
-          <p className="eyebrow">Enquiry only · Revision {view.revision}</p>
+          <p className="eyebrow">{view.result || !view.live ? "Simulation" : "Live Call"} · Enquiry only · Revision {view.revision}</p>
+          {view.live && !view.result && !view.dispatchState && <strong className="bubble">Live pilot · Approval can place one real call immediately. No automatic retry.</strong>}
           <h2>What Tofu will ask</h2>
           <ol className="list-decimal space-y-2 pl-5">{view.questions.map(q => <li key={q}>{q}</li>)}</ol>
           <h2>What Tofu may share</h2>
           <ul className="flex flex-wrap gap-2">{view.disclosures.map(d => <li key={d} className="pill">{d}</li>)}</ul>
+          {view.bolna && <p>Bolna receives the selected business name, category, area and language along with the details and questions shown.</p>}
           <p>Only these details. No contact information, bookings, payments or purchases.</p>
           <p className="bubble">Call limit · {view.limit} places at most. A test approval covers one selected place once, with no retries.</p>
-          {view.result ? <div className="grid gap-3" role="status">
+          {view.executionId ? <LiveCallResults id={view.executionId} /> : view.dispatchState ? <p role="status">{{
+            submitted: "Sarvam accepted the request. The outcome requires operator verification.",
+            rejected: "The provider rejected the request. The pilot budget is spent.",
+            reconcile: "Call status unknown. Do not retry. Check the attempt record and provider dashboard.",
+          }[view.dispatchState]}</p> : view.result ? <div className="grid gap-3" role="status">
             <h2>Simulated replies</h2>
             {view.result.map((r, i) => <article className="reply" key={i}><h3>{r.name} · Simulated</h3>{r.reply}</article>)}
             <p>No one was contacted.</p>
@@ -98,9 +115,17 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
           </div> : view.rehearsed ? <p role="status">Test approval verified. Rehearsal only. No call placed.</p> : <>
             <Button className="primary" disabled={busy || dirty || !view.selected.length}
               onClick={() => void send({ type: "simulate", ...ref })}>Run simulation</Button>
-            <Button className="reset" disabled={busy || dirty || !view.canApprove}
-              onClick={() => void send({ type: "approve", ...ref })}>Approve one test call</Button>
-            <p className="text-sm text-muted">Test approval requires a pilot session, a configured provider and one eligible participant. This demo can only rehearse the check. No calls are placed.</p>
+            {view.live && view.canApprove && <label key={view.ticket}>
+              <input type="checkbox" checked={confirmed} disabled={busy || dirty}
+                onChange={event => setConfirmed(event.target.checked)} /> I approve one real enquiry call now to {view.contacts.find(c => c.id === view.selected[0])?.name} with only the questions and details shown.
+            </label>}
+            <Button className="reset" disabled={busy || dirty || !view.canApprove || (view.live && !confirmed)}
+              onClick={() => void send(view.live ? { type:"approve-live", confirm:true, ...ref } :
+                { type:"approve", ...ref })}>{view.bolna ? "Approve & Call My Number" : "Approve one test call"}</Button>
+            <p className="text-sm text-muted">{view.bolna ?
+              "Bolna will call only the verified test phone shown above. One live attempt is permitted." : view.live ?
+              "Requires the allowlisted participant, current consent, an open pilot window and unused budget. Callback results are unverified." :
+              "Test approval requires a pilot session, a configured provider and one eligible participant. This demo can only rehearse the check. No calls are placed."}</p>
           </>}
         </section>
       </div> : <p role="status">Finding matches…</p>}

@@ -157,12 +157,101 @@ test("public API denies forged live approval even with a real review ticket", as
     headers: { Origin:"https://unrelated.invalid" }, data: {type:"open", brief},
   });
   expect(crossSite.status()).toBe(403);
+  expect((await request.post("/api/calls/start", { data:{ recipient_phone_number:"+12025550101" } })).status()).toBe(403);
+  expect((await request.get("/api/calls/" + crypto.randomUUID())).status()).toBe(403);
   const opened = await post({ type:"open", brief });
   expect(opened.status()).toBe(200);
   const view = await opened.json();
   expect(view.canApprove).toBe(false);
   expect((await post({ type:"approve", ...ref(view) })).status()).toBe(403);
+  expect((await post({ type:"approve-live", confirm:true, ...ref(view) })).status()).toBe(403);
   expect((await post({ type:"approve", ...ref(view), phone:"+12025550101" })).status()).toBe(400);
   expect((await post({ type:"dispatch", ...ref(view) })).status()).toBe(400);
   expect((await post({ type:"simulate", ...ref(view) })).status()).toBe(200);
+});
+
+test("approved live command is separate from rehearsal and bound to a fresh operator review", async () => {
+  const s = setup();
+  const sent: string[] = [];
+  s.access.pilot = {
+    available: () => true,
+    async dispatch(call, recheck) {
+      recheck();
+      expect(call.limit).toBe(1);
+      expect(call.questions).toEqual(v.questions);
+      expect(call.disclosures).toEqual(v.disclosures);
+      sent.push(call.contactId);
+      return "submitted";
+    },
+  };
+  const v = s.select(s.open());
+  expect(v.live).toBe(true);
+  const cmd = { type:"approve-live", confirm:true, ...ref(v) };
+  expect(() => s.service.execute(s.access, { type:"approve", ...ref(v) })).toThrow();
+  for (const change of [{ confirm:false },{ destination:"forged" },{ revision:v.revision+1 }])
+    await expect(s.service.approveLive(s.access, { ...cmd,...change })).rejects.toThrow();
+  await expect(s.service.approveLive({ ...s.access, operator:() => null }, cmd)).rejects.toThrow();
+  await expect(s.service.approveLive({ ...s.access, owner:"other" }, cmd)).rejects.toThrow();
+  const first = s.service.approveLive(s.access, cmd);
+  await expect(s.service.approveLive(s.access, cmd)).rejects.toThrow();
+  expect((await first).dispatchState).toBe("submitted");
+  expect(sent).toEqual(["paper"]);
+});
+
+for (const change of ["withdrawal","expiry","operator"] as const) {
+  test("final live approval gate rejects " + change, async () => {
+    const s = setup();
+    let sent = false;
+    s.access.pilot = {
+      available: () => true,
+      async dispatch(_, recheck) {
+        recheck();
+        if (change === "withdrawal") s.rows[0].consent!.withdrawn = true;
+        if (change === "expiry") s.advance(30000);
+        if (change === "operator") s.access.operator = () => null;
+        recheck();
+        sent = true;
+        return "submitted";
+      },
+    };
+    const v = s.select(s.open());
+    await expect(s.service.approveLive(s.access, { type:"approve-live", confirm:true, ...ref(v) })).rejects.toThrow();
+    expect(sent).toBe(false);
+  });
+}
+
+test("Bolna receives reviewed multilingual requirements without original draft or extra recipients", async () => {
+  const s = setup();
+  const details: string[] = [];
+  s.access.pilot = {
+    kind:"bolna", available:() => true,
+    async dispatch(call, verify) {
+      verify();
+      details.push(call.context?.business ?? "", call.context?.requirements ?? "");
+      return { executionId:"39af834f-22ee-4240-b76b-8802728efcb1" };
+    },
+  };
+  const view = s.service.execute(s.access, {type:"open",brief:{ ...brief, mandatory:["under ₹15,000"], businessLanguage:"मराठी" }})!;
+  const selected = s.select(view);
+  const result = await s.service.approveLive(s.access,{type:"approve-live",confirm:true,...ref(selected)});
+  expect(result.executionId).toBe("39af834f-22ee-4240-b76b-8802728efcb1");
+  expect(details[0]).toContain("Paper Kite");
+  expect(details[1]).toContain("under ₹15,000");
+  expect(details[1]).toContain("मराठी");
+  expect(details[1]).toContain("taxes and fees");
+  expect(details.join(" ")).not.toMatch(/Private original|1202555/);
+});
+
+test("Bolna questions follow a general enquiry, corrected area and exact time", () => {
+  const s = setup();
+  s.access.pilot = { kind:"bolna",available:()=>true,async dispatch(){ throw new Error(); } };
+  const view = s.service.execute(s.access,{type:"open",brief:{...brief,
+    subject:"Tailoring", facts:{category:"general",service:"Alterations"}, mandatory:["3 cm"],
+    preferences:["मराठी"],date:"2027-01-01",timeWindow:{relation:"after",from:"18:00",until:null}}})!;
+  const changed = s.service.execute(s.access,{type:"area",area:"Pune",...ref(view)})!;
+  const questions = changed.questions.join(" ");
+  for (const value of ["Tailoring","Alterations","Pune","after 18:00","2027-01-01","3 cm","मराठी"])
+    expect(questions).toContain(value);
+  expect(questions).not.toMatch(/Jalgaon|Private original/);
+  expect(changed.limit).toBe(1);
 });

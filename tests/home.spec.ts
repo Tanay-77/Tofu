@@ -107,6 +107,7 @@ test("review, narrow the selection, change area and simulate", async ({ page }) 
   await page.getByLabel("Continue with request").click();
   await page.getByRole("button", { name: "Review contacts" }).click();
   await expect(page.getByText("What Tofu may share")).toBeVisible();
+  await expect(page.getByText(/I approve one real/)).toHaveCount(0);
   await expect(page.getByText("Is the exact model in stock?")).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve one test call" })).toBeDisabled();
   const boxes = page.getByRole("checkbox");
@@ -130,4 +131,47 @@ test("review, narrow the selection, change area and simulate", async ({ page }) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByText("Back to plan").click();
   await expect(page.getByText(/Pune · Up to/)).toBeVisible();
+});
+
+test("mocked live confirmation waits through disconnection and shows only actual results", async ({ page }) => {
+  const id = "30bdc1b7-5525-4134-a7d1-ce8be9f76377";
+  const view = {
+    task:crypto.randomUUID(), revision:2, ticket:crypto.randomUUID(), expiresAt:new Date(Date.now()+600000).toISOString(),
+    area:"Pune",limit:1, questions:["What is the fee?"], disclosures:["Tailor"],
+    contacts:[{id:"paper", name:"Fictional tailor", category:"general",area:"Pune",language:"Hindi",
+      source:"directory", eligibility:"eligible", masked:"•••• 0101", updatedAt:"2026-12-27T00:00:00Z"}],
+    live:true, bolna:true, executionId:null, selected:["paper"], result:null, dispatchState:null,
+    canApprove:true, rehearsed:false,
+  };
+  let starts = 0;
+  let reads = 0;
+  await page.route("**/api/review", route => route.fulfill({json:view}));
+  await page.route("**/api/calls/start", route => {
+    starts++;
+    expect(route.request().postDataJSON()).toEqual({
+      type:"approve-live",confirm:true, task:view.task,revision:2,ticket:view.ticket,
+    });
+    return route.fulfill({json:{...view,canApprove:false,executionId:id,dispatchState:"submitted"}});
+  });
+  await page.route("**/api/calls/"+id, route => {
+    reads++;
+    return route.fulfill({ json:{
+      id,status:reads === 1 ? "call-disconnected" : "completed",answers:[],
+      summary:null,transcript:reads === 1 ? null : "The fee depends on the fabric.",duration:reads === 1 ? null : 12,
+    } });
+  });
+  await page.goto("/");
+  await page.getByLabel("Your request").fill("Tailor in Pune");
+  await page.getByLabel("Continue with request").click();
+  await page.getByText("Review contacts").click();
+  const button = page.getByRole("button",{name:"Approve & Call My Number"});
+  await expect(button).toBeDisabled();
+  await page.getByLabel(/I approve one real/).check();
+  await button.click();
+  await expect(page.getByText(/Waiting for Bolna/)).toBeVisible({timeout:7000});
+  await expect(page.getByText("The fee depends on the fabric.")).toBeVisible({timeout:7000});
+  await expect(page.getByText(/No usable extraction/)).toBeVisible();
+  await expect(page.getByText("Simulated replies")).toHaveCount(0);
+  expect({starts,reads}).toEqual({starts:1,reads:2});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

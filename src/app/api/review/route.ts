@@ -13,6 +13,7 @@ export async function POST(request: NextRequest) {
   const parsed = reviewCommand.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new NextResponse(null, { status: 400 });
 
+  if (parsed.data.type === "approve-live" && process.env.TOFU_TEST_PROVIDER === "bolna") return denied();
   const secure = process.env.NODE_ENV === "production";
   const name = secure ? "__Host-tofu-review" : "tofu-review";
   const previous = z.uuid().safeParse(request.cookies.get(name)?.value);
@@ -20,7 +21,14 @@ export async function POST(request: NextRequest) {
   const owner = previous.data ?? crypto.randomUUID();
   try {
     const access = accessFor(owner, request.cookies.get("__Host-tofu-pilot")?.value);
-    const view = reviews.execute(access, parsed.data);
+    if (process.env.TOFU_MODE === "live" && secure && access.operator() &&
+        request.nextUrl.protocol === "https:" && !process.env.CI && !process.env.VERCEL_ENV) {
+      const { productionPilot } = await import("@/server/voice-pilot");
+      access.pilot = productionPilot();
+    }
+    const view = parsed.data.type === "approve-live"
+      ? await reviews.approveLive(access, parsed.data)
+      : reviews.execute(access, parsed.data);
     const response = NextResponse.json(view, { headers: { "Cache-Control": "private, no-store" } });
     if (!previous.success) response.cookies.set(name, owner, {
       httpOnly: true, secure, sameSite: "strict", path: "/",

@@ -1,0 +1,35 @@
+{
+  "request": {
+    "app_config": {
+      "app_id": "fiction-agent",
+      "app_version": 3,
+      "connection_config": { "connection_id": "fiction-connection", "agent_phone_number": "+12025550100" },
+      "agent_variables": {
+        "enquiry_questions": "[\"Is it available?\"]",
+        "permitted_details": "[\"Epson L3250\"]"
+      }
+    },
+    "user_config": { "user_phone_number": "+12025550101" },
+    "webhook_config": {
+      "url": "https://pilot.invalid/api/webhooks/sarvam",
+      "metadata": { "tofu_attempt": "05450abd-b4cd-4413-a9a1-12870e55548a" }
+    }
+  },
+  "response": { "attempt_id": "fiction-attempt" },
+  "callback": {
+    "attempt_id": "fiction-attempt",
+    "app_id": "fiction-agent",
+    "app_version": 3,
+    "channel_info": { "channel_type": "v2v", "channel_provider": "mock", "agent_phone_number": "+12025550100" },
+    "status": "connected",
+    "duration": 12,
+    "interaction_id": "fiction-interaction",
+    "failure_reason": null,
+    "final_agent_variables": { "available": true, "total_paise": 1250000, "gst_included": true },
+    "webhook_config": {
+      "url": "https://pilot.invalid/api/webhooks/sarvam",
+      "metadata": { "tofu_attempt": "05450abd-b4cd-4413-a9a1-12870e55548a" }
+    },
+    "interaction_transcript": null
+  }
+}

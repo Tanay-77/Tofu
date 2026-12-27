@@ -123,7 +123,7 @@ export function Planner({ start, reset }: { start: Start; reset: () => void }) {
     </div>
     <div className="workspace">
       <section className="panel enquiry">
-        <p className="eyebrow">Demo · Enquiries only · No calls or bookings</p>
+        <p className="eyebrow">Planning only · No calls or bookings at this step</p>
         <p className="bubble">{start.text}</p>
         {busy && <p role="status">Checking details…</p>}
         {failed && <p role="alert">I couldn’t verify the plan. Your request is here. Edit the details manually.</p>}

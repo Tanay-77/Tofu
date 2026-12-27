@@ -1,3 +1,6 @@
+import { cookies } from "next/headers";
+import { setupEnabled } from "@/server/test-setup";
+import { accessFor } from "@/server/reviews";
 import type { Metadata } from "next";
 import "@fontsource-variable/inter/index.css";
 import "./globals.css";
@@ -8,10 +11,12 @@ export const metadata: Metadata = {
   description: "You ask. Tofu calls. Preview your request in a local demo.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const jar = await cookies();
+  const pilot = process.env.TOFU_MODE === "live" && !!accessFor("", jar.get("__Host-tofu-pilot")?.value).operator();
   return (
     <html lang="en">
-      <body><AppLayout>{children}</AppLayout></body>
+      <body><AppLayout pilot={pilot} setup={setupEnabled(process.env)}>{children}</AppLayout></body>
     </html>
   );
 }

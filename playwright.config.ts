@@ -19,6 +19,6 @@ export default defineConfig({
   webServer: {
     command: "npm run dev -- --hostname 127.0.0.1 --port 3197",
     url: baseURL,
-    env: { NEXT_TELEMETRY_DISABLED: "1", TOFU_PLANNER: "fixture", TOFU_SPEECH: "mock", SARVAM_API_KEY: "" },
+    env: { NEXT_TELEMETRY_DISABLED: "1", TOFU_MODE: "demo", TOFU_LIVE_CALLS_ENABLED: "false", TOFU_TEST_PROVIDER: "", BOLNA_LIVE_CALLS: "false", BOLNA_API_KEY: "", TOFU_TEST_PHONE: "", SARVAM_VOICE_API_KEY: "", TOFU_PLANNER: "fixture", TOFU_SPEECH: "mock", SARVAM_API_KEY: "" },
   },
 });

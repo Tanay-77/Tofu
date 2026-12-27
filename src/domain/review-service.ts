@@ -1,3 +1,4 @@
+import type { Pilot, DispatchState } from "./voice-call";
 import type { Brief } from "./enquiry";
 import { review } from "./planning";
 import { eligible, type Candidate, type Discovery } from "./discovery";
@@ -12,11 +13,14 @@ export type Access = {
   owner: string;
   operator: () => Operator | null;
   provider: () => TestProvider | null;
+  pilot?: Pilot;
 };
 type Task = Reference & {
   owner: string; operatorId: string | null; expires: number;
   brief: Brief; questions: string[]; disclosures: string[];
   candidates: Candidate[]; selected: string[];
+  bolna: boolean; executionId: string | null;
+  live: boolean; dispatchState: DispatchState | null;
   result: ReviewView["result"]; rehearsed: boolean;
 };
 type Approval = {
@@ -25,13 +29,38 @@ type Approval = {
 
 function deny(): never { throw new Error("Review unavailable"); }
 
-function describe(b: Brief) {
+function describe(b: Brief, bolna: boolean) {
   const w = b.timeWindow;
   const details = [b.subject, b.area, b.businessLanguage && "Conversation in " + b.businessLanguage, ...Object.entries(b.facts)
     .filter(([key]) => key !== "category").map(([, value]) => value),
     b.date, w && [w.relation, w.from, w.until, b.timezone].filter(Boolean).join(" "),
     ...b.mandatory.map(s => "Required · " + s), ...b.preferences.map(s => "Preferred · " + s)];
+  if (bolna) {
+    details.push("Request language · " + b.sourceLanguage, "Goal · " + b.intent);
+    if (b.mandatory.length) details.push("Check each required condition separately. Clarify any exceptions.");
+    if (b.intent === "price") details.push("If the total is unclear, ask which taxes and fees are extra.");
+    if (b.date || w) details.push("Confirm the exact local date and time before reporting availability.");
+    details.push("Ask one question at a time. Leave missing answers unknown. No commitments. Stop on refusal.");
+  }
   return [...new Set(details.filter((v): v is string => !!v))];
+}
+
+function questions(b: Brief, bolna: boolean, defaults: string[]) {
+  const intro = ["I’m Tofu, an AI assistant. May I ask about an enquiry?", "Which language do you prefer?"];
+  if (!bolna) return [...intro, ...defaults];
+  const w = b.timeWindow;
+  const time = w && [w.relation, w.from, w.relation === "between" && "and", w.until, b.timezone].filter(Boolean).join(" ");
+  const detail = Object.entries(b.facts).find(([key]) => key !== "category")?.[1];
+  const subject = [b.subject, detail && !b.subject?.includes(detail) && "(" + detail + ")"].filter(Boolean).join(" ");
+  const request = [subject, "in " + b.area, b.date && "on " + b.date, time].filter(Boolean).join(" ");
+  const prompts = ["Is " + request + " available?"];
+  if (b.intent === "price" || b.facts.category === "product" || b.facts.category === "court")
+    prompts.push("What is the total price for " + subject + " including taxes and fees?");
+  if (b.facts.category === "gym" || b.facts.category === "housing") prompts.push(...defaults);
+  if (b.intent === "details" && b.facts.category === "general") prompts.push("What does " + subject + " include?");
+  return [...new Set([...intro, ...prompts,
+    ...b.mandatory.map(value => "Can you meet this requirement — " + value + "?"),
+    ...b.preferences.map(value => "Is this option possible — " + value + "?")])];
 }
 
 function snapshot(task: Task) {
@@ -67,17 +96,22 @@ export class ReviewService {
 
   private allowed(t: Task, access: Access) {
     const selected = t.candidates.find(c => c.card.id === t.selected[0]);
-    return !!t.operatorId && t.operatorId === this.operator(access) && !!access.provider() &&
+    return !!t.operatorId && t.operatorId === this.operator(access) && !t.dispatchState &&
+      (t.live ? !!access.pilot && t.bolna === (access.pilot.kind === "bolna") : !!access.provider()) &&
       !t.result && !t.rehearsed && t.selected.length === 1 && t.brief.maximumContacts >= 1 &&
       selected?.card.source === "directory" && selected.card.eligibility === "eligible" &&
       !!selected.record && selected.record.id === selected.card.id && eligible(selected.record, this.now());
   }
 
   private view(t: Task, access: Access): ReviewView {
+    const participant = t.candidates.find(c => c.card.id === t.selected[0])?.record;
+    const enabled = !t.live || !!(participant && access.pilot?.available(participant.id, participant.phone));
     return reviewView.parse({
+      bolna: t.bolna, executionId: t.executionId,
+      live: t.live, dispatchState: t.dispatchState,
       task: t.task, revision: t.revision, ticket: t.ticket, expiresAt: new Date(t.expires).toISOString(),
-      area: t.brief.area, limit: t.brief.maximumContacts, questions: t.questions, disclosures: t.disclosures,
-      contacts: t.candidates.map(c => c.card), selected: t.selected, canApprove: this.allowed(t, access),
+      area: t.brief.area, limit: t.bolna ? 1 : t.brief.maximumContacts, questions: t.questions, disclosures: t.disclosures,
+      contacts: t.candidates.map(c => c.card), selected: t.selected, canApprove: enabled && this.allowed(t, access),
       result: t.result, rehearsed: t.rehearsed,
     });
   }
@@ -100,7 +134,7 @@ export class ReviewService {
     const t = this.current(access, ref);
     this.recheck(t, access);
     const provider = access.provider();
-    if (!provider || this.approvals.has(access.owner)) deny();
+    if (t.live || !provider || this.approvals.has(access.owner)) deny();
     this.approvals.set(access.owner, {
       snapshot: snapshot(t), provider, expires: Math.min(t.expires, this.now() + 30_000),
     });
@@ -128,6 +162,44 @@ export class ReviewService {
     return this.view(t, access);
   }
 
+  async approveLive(access: Access, raw: unknown): Promise<ReviewView> {
+    const cmd = reviewCommand.parse(raw);
+    if (cmd.type !== "approve-live") deny();
+    const t = this.current(access, cmd);
+    const pilot = access.pilot;
+    if (!pilot || !t.live || !t.operatorId) deny();
+    this.recheck(t, access);
+    const participant = t.candidates.find(c => c.card.id === t.selected[0])?.record;
+    if (!participant || !pilot.available(participant.id, participant.phone)) deny();
+    const expires = Math.min(t.expires, this.now() + 30000);
+    const approved = snapshot(t);
+    const recheck = () => {
+      if (this.current(access, cmd) !== t || expires <= this.now() ||
+          snapshot(t) !== approved || access.pilot !== pilot) deny();
+      this.recheck(t, access);
+    };
+    const pending = pilot.dispatch({
+      context: t.bolna ? {
+        business: [participant.name, participant.category, participant.area, participant.language].join(" · "),
+        requirements: t.disclosures.join("\n"),
+      } : undefined,
+      task: t.task, revision: t.revision, owner: t.owner, operator: t.operatorId, expires,
+      contactId: participant.id, destination: participant.phone, limit: 1,
+      questions: [...t.questions], disclosures: [...t.disclosures],
+    }, recheck);
+    // The synchronous claim and final check precede the first network await.
+    t.ticket = crypto.randomUUID();
+    t.dispatchState = "reconcile";
+    const receipt = await pending;
+    if (typeof receipt === "string") t.dispatchState = receipt;
+    else {
+      t.dispatchState = "submitted";
+      t.executionId = receipt.executionId;
+    }
+    if (this.tasks.get(access.owner) !== t || this.operator(access) !== t.operatorId) deny();
+    return this.view(t, access);
+  }
+
   execute(access: Access, raw: unknown): ReviewView | null {
     const cmd = reviewCommand.parse(raw);
     if (!access.owner) deny();
@@ -140,13 +212,16 @@ export class ReviewService {
       if (plan.missingFields.length || this.tasks.size >= 1000) deny();
       const operatorId = this.operator(access);
       const candidates = this.search(cmd.brief, !!operatorId);
+      const bolna = !!operatorId && access.pilot?.kind === "bolna";
       const task: Task = {
+        bolna, executionId: null,
         task: crypto.randomUUID(), revision: 1, ticket: crypto.randomUUID(),
+        live: !!operatorId && !!access.pilot, dispatchState: null,
         owner: access.owner, operatorId, expires: this.now() + 600_000,
-        brief: cmd.brief, candidates, disclosures: describe(cmd.brief),
-        questions: ["I’m Tofu, an AI assistant. May I ask about an enquiry?",
-          "Which language do you prefer?", ...plan.questions],
-        selected: operatorId ? [] : candidates.slice(0, plan.maximumContacts).map(c => c.card.id),
+        brief: cmd.brief, candidates, disclosures: describe(cmd.brief, bolna),
+        questions: questions(cmd.brief, bolna, plan.questions),
+        selected: bolna && candidates.length === 1 && candidates[0].card.eligibility === "eligible"
+          ? [candidates[0].card.id] : operatorId ? [] : candidates.slice(0, plan.maximumContacts).map(c => c.card.id),
         result: null, rehearsed: false,
       };
       this.tasks.set(access.owner, task);
@@ -158,7 +233,7 @@ export class ReviewService {
       this.invalidate(access.owner);
       return null;
     }
-    if (t.rehearsed || t.result) deny();
+    if (t.rehearsed || t.result || t.dispatchState || cmd.type === "approve-live") deny();
     if (cmd.type === "approve") {
       this.approve(access, cmd);
       return this.dispatch(access, cmd);
@@ -168,11 +243,12 @@ export class ReviewService {
       const next = { ...t.brief, area: cmd.area };
       const candidates = this.search(next, !!t.operatorId);
       t.brief = next;
-      t.disclosures = describe(next);
+      t.disclosures = describe(next, t.bolna);
+      t.questions = questions(next, t.bolna, review(next,"manual").questions);
       t.candidates = candidates;
       t.selected = [];
     } else if (cmd.type === "select") {
-      if (cmd.selected.length > t.brief.maximumContacts ||
+      if (cmd.selected.length > (t.bolna ? 1 : t.brief.maximumContacts) ||
           cmd.selected.some(id => !t.candidates.some(c => c.card.id === id))) deny();
       t.selected = cmd.selected;
     } else {

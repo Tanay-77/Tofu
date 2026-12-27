@@ -84,7 +84,7 @@ export function Composer({ onSubmit, onPlan, external }: { external: boolean; on
           );
         })}
       </div>
-      <p className="note" id="demo-note">Simulated calls only · The language menu sets the business conversation.</p>
+      <p className="note" id="demo-note">Samples use simulated calls · The language menu sets the business conversation.</p>
       <p className="note">{speech.transcription ? speech.simulatedTranscript ? "Mock transcription · Fixed sample text" : "Live transcription available · Sarvam" : "Voice input unavailable. You can type instead."}</p>
       <p className="note">{external ? "Sarvam receives your request and each new answer. Leave out private details." : "Type a request to plan an enquiry or pick a sample to simulate."}</p>
     </div>

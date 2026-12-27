@@ -1,12 +1,12 @@
 # Tofu architecture proposal
 
-Stage 02 runs a local simulation in browser memory. Stage 03 adds optional server-side reasoning. Stage 04 adds discovery and server-owned review. Durable storage and calling remain planned.
+Stage 02 runs a local simulation in browser memory. Stage 03 adds optional server-side reasoning. Stage 04 adds discovery and server-owned review. Stage 06 adds a private one-call pilot with a persistent attempt record.
 
 ## One application, replaceable providers
 
 Use a Next.js App Router application with strict TypeScript. Server Components read task snapshots. Client Components handle brief edits, selection, confirmation and progress. Route Handlers validate commands, authorize access and stream updates. Keep provider SDKs and credentials inside server-only modules.
 
-Start with one deployable application. A single orchestrator owns task transitions. Add a durable worker before enabling outbound calls so a disconnected browser or timed-out request cannot cause a second dial.
+Start with one deployable application. A single orchestrator owns task transitions. Add a durable worker before expanding beyond the single-attempt pilot so a disconnected browser or timed-out request cannot cause a second dial.
 
 | Boundary | Responsibility | Demo → live |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ The default discovery adapter uses fictional businesses without telephone number
 
 **Private pilot setup**
 
-A trusted deployment must provide HTTPS, a single server process and an out-of-band operator session. Leave all pilot settings blank for development, CI and previews. No telephony credentials are needed. For an isolated production rehearsal only, provision a random 32-byte session as 64 lowercase hex characters in a Secure, HttpOnly, SameSite=Strict, Path=/ cookie named `__Host-tofu-pilot`. Configure the SHA-256 hex digest of that cookie value as `TOFU_PILOT_SESSION_SHA256`, an offset-bearing ISO expiration as `TOFU_PILOT_EXPIRES_AT` and the absolute private JSON path as `TOFU_DIRECTORY_FILE`. Rotate the digest to revoke the operator session. This single-operator model does not implement sign-in or session issuance. Set `TOFU_TEST_PROVIDER=rehearsal` to enable the no-dial provider. It receives an opaque contact ID, approved text and a limit of one. There is no telephone transport.
+A trusted deployment must provide HTTPS, a single server process and an out-of-band operator session. Leave all pilot settings blank for development, CI and previews. No telephony credentials are needed. For an isolated production rehearsal only, provision a random 32-byte session as 64 lowercase hex characters in a Secure, HttpOnly, SameSite=Strict, Path=/ cookie named `__Host-tofu-pilot`. Configure the SHA-256 hex digest of that cookie value as `TOFU_PILOT_SESSION_SHA256`, an offset-bearing ISO expiration as `TOFU_PILOT_EXPIRES_AT` and the absolute private JSON path as `TOFU_DIRECTORY_FILE`. Rotate the digest to revoke the operator session. This single-operator model does not implement sign-in or session issuance. Set `TOFU_TEST_PROVIDER=rehearsal` to enable the no-dial provider. It receives an opaque contact ID, approved text and a limit of one. The rehearsal provider has no telephone transport.
 
 The directory is a server-readable JSON array outside the repository and web root. Provision it independently of search and user input. Each entry must match [the participant schema](src/domain/discovery.ts). It includes an opaque ID, business name, category, area, language, update timestamp, canonical international phone number, verification and opt-out flags, plus a nullable consent record. Each grant is scoped to automated enquiries for that entry and destination, with an evidence reference, grant and expiry timestamps and withdrawal flag. Maintain these records from a trusted consent process and replace the file atomically. [Zod E.164 validation](https://zod.dev/api#phone-numbers) checks syntax only. Identical entries collapse. Conflicting IDs or destinations are suppressed across all areas. Only the last four digits leave the server. Source and eligibility are derived on the server. Missing or unreadable data never triggers fallback to fictional records.
 
@@ -83,11 +83,23 @@ The directory is a server-readable JSON array outside the repository and web roo
 
 A browser has one active ten-minute review in process memory, scoped to an HttpOnly SameSite cookie and the current operator identity. A new review replaces the prior one. Entries expire logically after ten minutes and are purged on subsequent requests or restart. Changing the area or selection rotates the review ticket and advances the revision. Returning to the editor closes the review. The server builds the question list and disclosure list from validated fields and checks the selected IDs against its own shortlist. Visitor actions are limited to review and simulation.
 
-The server binds a single-use approval to the full snapshot, including owner, operator, task, revision, selection, questions, disclosures, contact limit, destination and consent record. It expires within 30 seconds. The synchronous rehearsal verifies the current operator, provider, directory and consent again and consumes the approval before handoff. There is no dispatch route. This follows [OWASP transaction authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html). A review ticket establishes that the server issued a specific review, not proof that a human read it. Durable atomic claims and real authentication infrastructure remain prerequisites for any future live deployment.
+The server binds a single-use approval to the full snapshot, including owner, operator, task, revision, selection, questions, disclosures, contact limit, destination and consent record. It expires within 30 seconds. The synchronous rehearsal verifies the current operator, provider, directory and consent again and consumes the approval before handoff. There is no dispatch route. This follows [OWASP transaction authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html). A review ticket establishes that the server issued a specific review, not proof that a human read it. The Stage 06 pilot adds a persistent atomic claim and uses the pre-provisioned operator session. General rollout still requires durable user accounts and access control.
 
 ## Stage 05 speech
 
 The speech capability and upload route is separate from planning, discovery and approval. Its short-lived browser session cannot authorize other actions. An AudioWorklet supplies mono PCM and level measurements. The composer displays the editable transcript before submission. Speech input, business conversation and summary language are independent. Only the selected, explicitly approved summary text is synthesized. Playback and outstanding requests stop on unmount or navigation. [Speech contracts and verification](SPEECH.md) lists the environment, official API references and bounds.
+
+## Stage 06 instant outbound pilot
+
+The [pilot runbook](PILOT.md) defines the external contracts, server settings, operator steps and limits. The server resolves the sole reviewed participant and uses a separate explicit live confirmation. Approval is in memory. A versioned SQLite singleton row persists across restarts, claims the dispatch key, enforces a one-attempt budget and defaults to reconciliation before the provider request. Nothing polls or retries. The webhook route writes only bounded, unverified observations to quarantine. No signed instant delivery mechanism was documented. See [offline fixtures](tests/fixtures/instant-outbound.json).
+
+## Bolna verified-phone pilot
+
+[Bolna setup and operating limits](BOLNA.md) describe this alternative to direct Sarvam outbound. The operator selects the provider through server configuration. The anonymous simulation path stays separate. Review and start handlers share the same single-process review tickets. Only the Bolna start route may consume a live Bolna approval. The agent receives reviewed business context, requirements and numbered questions. A verified directory entry must match the server-only test number.
+
+The SQLite v2 migration keeps prior claims and records the task, provider and agent alongside the execution ID. The authenticated execution route matches the owner, operator, provider, agent and ID before requesting results. The browser polls until completion, a terminal failure or timeout. It never redials. Provider responses are reduced to status, timing, readable transcript, summary and extraction fields. They do not grant new permissions.
+
+The optional [Test Call Setup](BOLNA.md#test-call-setup) replaces manual pilot sessions and directory rows for one self-test operator. The server issues an expiring HttpOnly cookie after code verification. A separate, revocable in-memory ownership and consent declaration binds the configured test phone, agent and database to that session. The private adapter presents this one recipient in the reviewed role. Reopening setup provisions SQLite once and checks the durable shared slot. Review and dispatch never initialize storage. No provider request occurs during setup.
 
 ## Task lifecycle and evidence
 
@@ -132,6 +144,6 @@ Names below are proposed server environment variables. Keep all keys out of brow
 
 ## Official references and open checks
 
-- [Sarvam authentication](https://docs.sarvam.ai/api-reference/authentication) covers chat access. [Voice Agents](https://docs.sarvam.ai/voice-agents/overview) and [telephony](https://docs.sarvam.ai/voice-agents/deploy/telephony) describe channels and phone provisioning. Verify programmatic outbound dispatch, individual recipient controls, result retrieval, event authentication and account permissions before integration. Keep calling disabled if required controls are unavailable.
+- [Sarvam authentication](https://docs.sarvam.ai/api-reference/authentication) covers chat access. [Voice Agents](https://docs.sarvam.ai/voice-agents/overview) and [telephony](https://docs.sarvam.ai/voice-agents/deploy/telephony) describe channels and phone provisioning. See [Stage 06](PILOT.md) for verified instant-call fields and the outstanding webhook authentication limitation.
 - [Places quick reference](https://developers.google.com/maps/documentation/places/web-service/quick-reference) and [Places policies](https://developers.google.com/maps/documentation/places/web-service/policies) guide minimal field masks, display attribution and storage. Persist place IDs and independently collected evidence. Avoid caching restricted directory content.
 - [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) explains key privileges. Elevated keys bypass RLS, so privileged jobs must enforce authorization independently.

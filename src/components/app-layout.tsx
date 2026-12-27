@@ -3,24 +3,28 @@
 import { useState, type ReactNode } from "react";
 import { CircleHelp, LockKeyhole } from "lucide-react";
 import { Button, StatusBadge } from "./ui/primitives";
+import { TestCallSetup } from "./test-call-setup";
 import { Dialog } from "./ui/dialog";
 
-export function AppLayout({ children }: { children: ReactNode }) {
+export function AppLayout({ children, pilot, setup }: { children: ReactNode; pilot: boolean; setup:boolean }) {
   const [help, setHelp] = useState(false);
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <span className="wordmark"><span className="mark" aria-hidden />Tofu</span>
-          <StatusBadge>Demo</StatusBadge>
+          <StatusBadge>{pilot ? "Pilot" : "Demo"}</StatusBadge>
         </div>
-        <Button className="help" onClick={() => setHelp(true)}>
-          <CircleHelp size={18} />How it works
+        <div className="flex items-center gap-2">
+        {setup && <TestCallSetup pilot={pilot} />}
+        <Button aria-label="How it works" className="help" onClick={() => setHelp(true)}>
+          <CircleHelp size={18} /><span className={setup ? "hidden sm:inline" : ""}>How it works</span>
         </Button>
+        </div>
       </header>
       <main className="flex flex-1 items-center justify-center">{children}</main>
       <footer className="flex items-center justify-center gap-2 text-sm text-muted">
-        <LockKeyhole size={15} /> No calls or purchases · Refresh clears your plan
+        <LockKeyhole size={15} /> {pilot ? "One-call pilot · No purchases" : "No calls or purchases · Refresh clears your plan"}
       </footer>
       {help && (
         <Dialog title="How it works" onClose={() => setHelp(false)}>
@@ -29,7 +33,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <li>Review your enquiry or choose a sample to simulate replies from fictional businesses.</li>
             <li>Run the simulation to compare replies. Cancel to stop pending attempts or reset to start again.</li>
           </ol>
-          <p className="mt-5 font-semibold">Voice input, when available, starts only with your permission. Review the transcript before planning. No real calls are placed. Refreshing clears the draft.</p>
+          <p className="mt-5 font-semibold">Voice input, when available, starts only with your permission. Review the transcript before planning. {pilot ? "Live approval can place one real call." : "No real calls are placed."} Refreshing clears the draft.</p>
         </Dialog>
       )}
     </div>

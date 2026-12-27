@@ -3,8 +3,29 @@ import { z } from "zod";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { ReviewService, type Access, type TestProvider } from "@/domain/review-service";
 import { curated, demo } from "./providers/discovery";
+import { directory, type Discovery } from "@/domain/discovery";
+import { setup, testContact } from "./test-setup";
 
-export const reviews = new ReviewService(demo, curated);
+const recipients: Discovery = {
+  find(query, now) {
+    const env = process.env;
+    if (!env.TOFU_SETUP_SHA256) return curated.find(query, now);
+    const grant = setup.grant(env,now);
+    if (!grant) return [];
+    const grantedAt = new Date(grant.start).toISOString();
+    const phone = env.TOFU_TEST_PHONE;
+    return directory(() => [{
+      ...query, id:testContact, name:"My verified test phone", language:"Ask first",
+      updatedAt:grantedAt, phone, verified:true, optedOut:false,
+      consent:{ purpose:"automated-enquiry", phone, grantedAt, evidenceId:grant.evidenceId,
+        expiresAt:new Date(grant.end).toISOString(), withdrawn:false },
+    }]).find(query,now);
+  },
+};
+
+// Both review and start route bundles must see the same single-process review tickets.
+const processState = globalThis as typeof globalThis & { tofuReviews?: ReviewService };
+export const reviews = processState.tofuReviews ??= new ReviewService(demo, recipients);
 
 const rehearsal: TestProvider = {
   rehearse(input) {
@@ -18,13 +39,13 @@ function productionPilot() {
     (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production");
 }
 
-// A trusted operator console must provision the expiring session out of band.
-// No client-supplied roles, operator IDs, provider flags or public login endpoint.
+// Manual pilots use the out-of-band session only when self-test setup is absent.
 export function accessFor(owner: string, session?: string): Access {
   return {
     owner,
     operator() {
       if (!productionPilot() || !session || !/^[a-f0-9]{64}$/.test(session)) return null;
+      if (process.env.TOFU_SETUP_SHA256) return setup.operator(process.env,session,Date.now());
       const digest = process.env.TOFU_PILOT_SESSION_SHA256;
       const expiry = z.iso.datetime({ offset:true }).safeParse(process.env.TOFU_PILOT_EXPIRES_AT);
       if (!expiry.success) return null;

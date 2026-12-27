@@ -57,11 +57,27 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 - [ ] Add server adapters with schema validation, timeouts and explicit failure states. Keep research provenance visible. Never silently substitute fixtures.
 - [ ] Test with recorded synthetic responses, including malformed answers and rate limits. Verify research cannot enqueue calls.
 
-## 6 · Production voice readiness
+## 6 · Private instant outbound pilot
+
+- [x] Verify [Sarvam v1 create and webhook schemas](PILOT.md). Isolate provider payloads and preserve simulation.
+- [x] Bind one authenticated approval to one allowlisted, eligible recipient. Claim a durable SQLite attempt before dispatch, recheck all gates and never redial automatically.
+- [x] Validate callbacks and quarantine unverified results. Test replay, malformed data, consent changes, budget exhaustion, storage failure, lost responses and late callbacks offline.
+- [x] Keep dispatch off by default. Document operator provisioning, the kill switch and manual reconciliation.
+
+### Bolna verified-phone pilot
+
+- [x] Add server-side Bolna dispatch through the existing approval gates and keep simulation independent.
+- [x] Persist the execution ID, enforce owner-only polling and show provider-reported outcomes and extraction gaps.
+- [x] Verify the default caller contract, guarded dispatch, offline status and failure handling, desktop and mobile results. Document [private deployment and operator steps](BOLNA.md).
+- [x] Add [Test Call Setup](BOLNA.md#test-call-setup) with automatic SQLite provisioning, a masked self-test recipient, time-limited consent and dynamic reviewed questions. Verify offline.
+- [ ] Operator-only verification with a real Bolna account and an independently consenting test recipient remains outstanding.
+
+### Remaining production readiness
+
+- [ ] Confirm account-specific telephony access and obtain a documented authenticated instant webhook mechanism before trusting any automated results.
 
 - [ ] Verify Sarvam outbound capabilities, language support, account provisioning, event security, cancellation and reconciliation. Review consent, privacy and applicable calling requirements.
 - [ ] Implement the production-only worker, scoped approval, consent registry, suppression, limits, audit trail and emergency disable switch.
-- [ ] Use fakes to test revoked consent, changed recipients, expired approval, duplicate dispatch, opt-out, forged events and uncertain delivery. Prove development and CI cannot dial.
 - [ ] Keep production disabled pending a separate authorized rollout. Every live call still requires explicit user approval and an eligible, consenting recipient.
 
 ## Later

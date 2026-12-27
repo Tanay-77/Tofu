@@ -1,9 +1,12 @@
 import type { NextConfig } from "next";
 
-// Fail before starting a server or building a static demo with live settings.
-if ((process.env.TOFU_MODE || "demo") !== "demo" ||
-    (process.env.TOFU_LIVE_CALLS_ENABLED || "false") !== "false") {
-  throw new Error("Stage 05 supports demo mode only. Disable live calls.");
+const mode = process.env.TOFU_MODE || "demo";
+const enabled = process.env.TOFU_LIVE_CALLS_ENABLED || "false";
+const privatePilot = mode === "live" && process.env.NODE_ENV === "production" &&
+  process.env.TOFU_PILOT_DEPLOYMENT === "private-sqlite" && !process.env.CI &&
+  !process.env.VERCEL && !process.env.VERCEL_ENV;
+if (!["true", "false"].includes(enabled) || (!privatePilot && (mode !== "demo" || enabled !== "false"))) {
+  throw new Error("Invalid pilot configuration. Disable live calls and use demo mode.");
 }
 
 const config: NextConfig = { devIndicators: false, turbopack: { root: process.cwd() } };

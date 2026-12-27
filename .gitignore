@@ -10,4 +10,7 @@ next-env.d.ts
 playwright-report/
 test-results/
 *.log
+*.sqlite*
+*.db
+*.db-*
 .vercel/
