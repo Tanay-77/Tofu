@@ -73,6 +73,7 @@ export async function plan(input: unknown, adapter: Planner, now = new Date()): 
   const kept = (old?.mandatory ?? []).filter(s => !replacePrice || !/^(under|over|above|below|at most|at least)/i.test(s));
   return review({
     originalRequest: old?.originalRequest ?? cmd.text, sourceLanguage: old?.sourceLanguage ?? change.sourceLanguage,
+    businessLanguage: cmd.type === "start" ? cmd.businessLanguage : cmd.previous.businessLanguage,
     responseLanguage: change.responseLanguage ?? (cmd.type === "start" ? cmd.responseLanguage : cmd.previous.responseLanguage),
     timezone, intent: change.intent ?? old?.intent ?? "details",
     area: change.area ?? old?.area ?? null, subject: change.subject ?? old?.subject ?? null,

@@ -38,7 +38,7 @@ function Editor({ start, plan, save, busy }: {
       const lines = (name: string) => get(name)?.split("\n").filter(s => s.trim()) ?? [];
       const from = get("from"), until = get("until");
       const result = briefSchema.safeParse({
-        originalRequest: start.text, sourceLanguage: get("source"), responseLanguage: get("language"),
+        originalRequest: start.text, businessLanguage: get("business"), sourceLanguage: get("source"), responseLanguage: get("language"),
         intent: get("intent"), area: get("area"), timezone: get("zone"), date: get("date"),
         subject: get("subject"), facts: { category, [key]: category === "general" ? get("subject") : get(key) },
         timeWindow: from || until ? { from, until, relation: from && until ? "between" :
@@ -72,7 +72,10 @@ function Editor({ start, plan, save, busy }: {
       <label>Must have, one per line<textarea name="mandatory" defaultValue={plan?.mandatory.join("\n")} /></label>
       <label>Nice to have, one per line<textarea name="preferences" defaultValue={plan?.preferences.join("\n")} /></label>
       <label>Request language<input name="source" required defaultValue={plan?.sourceLanguage ?? "Unknown"} /></label>
-      <label>Reply in<input name="language" required defaultValue={plan?.responseLanguage ?? start.responseLanguage} /></label>
+      <label>Business conversation language<select name="business" defaultValue={plan?.businessLanguage ?? start.businessLanguage}>
+        <option>English</option><option>हिन्दी</option><option>मराठी</option>
+      </select></label>
+      <label>Summary language<input name="language" required defaultValue={plan?.responseLanguage ?? start.responseLanguage} /></label>
       <label>Maximum places<input type="number" min="1" max="10" name="limit" required defaultValue={plan?.maximumContacts ?? 3} /></label>
       {invalid && <p role="alert">Check the time zone, start and end times, and length of each detail.</p>}
       <Button className="primary" type="submit" disabled={busy}>Save details</Button>
@@ -140,7 +143,7 @@ export function Planner({ start, reset }: { start: Start; reset: () => void }) {
         <h2>{intents[plan.intent]} · {plan.subject ?? "Service to confirm"}</h2>
         <p>{plan.area ?? "Area to confirm"} · Up to {plan.maximumContacts} places</p>
         <p>{plan.date} {time && [time.relation, time.from, time.relation === "between" && "and", time.until].filter(Boolean).join(" ")} · {plan.timezone}</p>
-        <p>Request in {plan.sourceLanguage} · Reply in {plan.responseLanguage}</p>
+        <p>Request in {plan.sourceLanguage} · Business conversation in {plan.businessLanguage ?? "English"} · Summary in {plan.responseLanguage}</p>
         {plan.facts.category !== "general" && <p>{labels[plan.facts.category][1]} · {Object.values(plan.facts)[1] ?? "Unspecified"}</p>}
         <p>Must have · {plan.mandatory.join(", ") || "None listed"}</p>
         <p>Nice to have · {plan.preferences.join(", ") || "None listed"}</p>

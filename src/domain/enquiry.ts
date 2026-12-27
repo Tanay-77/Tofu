@@ -19,6 +19,7 @@ export const factsSchema = z.discriminatedUnion("category", [
   z.strictObject({ category: z.literal("housing"), meals: optional }),
   z.strictObject({ category: z.literal("general"), service: optional }),
 ]);
+const businessLanguage = z.enum(["English","हिन्दी","मराठी"]).optional();
 const intent = z.enum(["price", "availability", "details"]);
 const limit = z.int().min(1).max(10);
 const zone = z.string().max(80).refine(value => {
@@ -37,7 +38,7 @@ export const prompts = {
 };
 
 export const briefSchema = z.strictObject({
-  originalRequest: line, sourceLanguage: line, responseLanguage: line,
+  originalRequest: line, businessLanguage, sourceLanguage: line, responseLanguage: line,
   intent, subject: optional, area: optional, timezone: zone,
   date: z.iso.date().nullable(), timeWindow: windowSchema.nullable(),
   mandatory: list, preferences: list, facts: factsSchema,
@@ -51,7 +52,7 @@ export const enquirySchema = briefSchema.extend({
 export type Brief = z.infer<typeof briefSchema>;
 export type Enquiry = z.infer<typeof enquirySchema>;
 export const commandSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("start"), text: line, timezone: zone, responseLanguage: line }),
+  z.strictObject({ type: z.literal("start"), text: line, timezone: zone, businessLanguage, responseLanguage: line }),
   z.strictObject({ type: z.literal("answer"), text: line, previous: enquirySchema }),
   z.strictObject({ type: z.literal("edit"), brief: briefSchema }),
 ]);

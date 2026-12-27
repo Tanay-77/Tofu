@@ -11,7 +11,7 @@ test("simulate a local request without contacting a provider", async ({ page, ba
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "What can I take off your plate?" })).toBeVisible();
   await expect(page.getByText("Demo", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Microphone" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Microphone" })).toBeEnabled();
   const send = page.getByRole("button", { name: "Continue with request" });
   await expect(send).toBeDisabled();
   await expect(send).toBeInViewport();
@@ -94,7 +94,7 @@ test("invalid response preserves the request and allows manual recovery", async 
   await page.goto("/");
   await page.getByLabel("Your request").fill("Find a tailor");
   await page.getByLabel("Continue with request").click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByText("Find a tailor")).toBeVisible();
   await page.getByLabel("Looking for").fill("Tailor");
   await page.getByText("Save details").click();

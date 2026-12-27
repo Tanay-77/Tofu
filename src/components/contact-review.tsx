@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { briefSchema, type Enquiry } from "@/domain/enquiry";
 import { reviewView, type ReviewCommand, type ReviewView } from "@/domain/review-contract";
+import { SpeechSummary } from "./speech-summary";
 import { Button } from "./ui/primitives";
 
 export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: string) => void }) {
@@ -93,6 +94,7 @@ export function ContactReview({ plan, back }: { plan: Enquiry; back: (area: stri
             <h2>Simulated replies</h2>
             {view.result.map((r, i) => <article className="reply" key={i}><h3>{r.name} · Simulated</h3>{r.reply}</article>)}
             <p>No one was contacted.</p>
+            <SpeechSummary count={view.result.filter(r => r.reply !== "No answer.").length} preferred={plan.responseLanguage} />
           </div> : view.rehearsed ? <p role="status">Test approval verified. Rehearsal only. No call placed.</p> : <>
             <Button className="primary" disabled={busy || dirty || !view.selected.length}
               onClick={() => void send({ type: "simulate", ...ref })}>Run simulation</Button>

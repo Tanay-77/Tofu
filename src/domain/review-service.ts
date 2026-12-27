@@ -27,7 +27,7 @@ function deny(): never { throw new Error("Review unavailable"); }
 
 function describe(b: Brief) {
   const w = b.timeWindow;
-  const details = [b.subject, b.area, ...Object.entries(b.facts)
+  const details = [b.subject, b.area, b.businessLanguage && "Conversation in " + b.businessLanguage, ...Object.entries(b.facts)
     .filter(([key]) => key !== "category").map(([, value]) => value),
     b.date, w && [w.relation, w.from, w.until, b.timezone].filter(Boolean).join(" "),
     ...b.mandatory.map(s => "Required · " + s), ...b.preferences.map(s => "Preferred · " + s)];

@@ -1,0 +1,119 @@
+import { expect, test, type Page } from "@playwright/test";
+import { maxBytes, wav } from "../src/domain/speech";
+
+async function microphone(page: Page, denied = false) {
+  await page.addInitScript((denied) => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
+      if (denied) throw new DOMException("denied", "NotAllowedError");
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const target = context.createMediaStreamDestination();
+      oscillator.connect(target);
+      oscillator.start();
+      await context.resume();
+      Object.assign(window, { testTrack: target.stream.getAudioTracks()[0] });
+      return target.stream;
+    } });
+  }, denied);
+  await page.goto("/");
+  await page.getByRole("button", { name:"Microphone" }).click();
+}
+
+test("denied microphone keeps the typed request and offers a fallback", async ({ page }) => {
+  await microphone(page, true);
+  await page.getByText("Cancel", {exact:true}).click();
+  const input = page.getByLabel("Your request");
+  await input.fill("Tailor in Pune");
+  await page.getByRole("button", { name:"Microphone" }).click();
+  await page.getByText("Start recording").click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("denied");
+  await page.getByText("Cancel", {exact:true}).click();
+  await expect(input).toHaveValue("Tailor in Pune");
+  await expect(input).toBeEnabled();
+});
+
+test("meter, cancel, stop, track cleanup and transcript review are independent of approval", async ({ page }) => {
+  const posts: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST") posts.push(new URL(request.url()).pathname);
+  });
+  await microphone(page);
+  const state = () => page.evaluate(() => (window as Window & { testTrack?: MediaStreamTrack }).testTrack?.readyState);
+  await page.getByLabel("Business conversation language").selectOption({ label:"मराठी" });
+  await page.getByLabel("Spoken language").selectOption("hi-IN");
+  await page.getByText("Start recording").click();
+  await expect(page.getByRole("meter")).toHaveJSProperty("value", 1);
+  await expect(page.getByText(/Recording · 0:0[1-9]/)).toBeVisible();
+  await page.getByText("Cancel", {exact:true}).click();
+  expect(await state()).toBe("ended");
+  expect(posts).toEqual([]);
+  await page.getByRole("button", { name:"Microphone" }).click();
+  await page.getByText("Start recording").click();
+  await expect(page.getByRole("meter")).toHaveJSProperty("value", 1);
+  await page.getByText("Stop and transcribe").click();
+  await expect(page.getByLabel("Your request")).toHaveValue("Epson L3250 in Jalgaon");
+  expect(await state()).toBe("ended");
+  expect(posts).toEqual(["/api/speech"]);
+  await page.getByLabel("Your request").fill("Epson L3250 in Pune");
+  await page.getByLabel("Continue with request").click();
+  await expect(page.getByText(/Business conversation in मराठी · Summary in English/)).toBeVisible();
+  await expect(page.getByText(/Pune · Up to/)).toBeVisible();
+  expect(posts).toEqual(["/api/speech","/api/plan"]);
+});
+
+test("speech route requires a same-origin session and rejects unsafe audio", async ({ page, request, baseURL }) => {
+  const headers = { Origin: baseURL!, "Sec-Fetch-Site":"same-origin", "Content-Type":"audio/wav",
+    "X-Spoken-Language":"hi-IN", "X-Transcription":"mock" };
+  const data = Buffer.from(wav(new Int16Array([55,99])));
+  expect((await request.post("/api/speech", { headers, data })).status()).toBe(403);
+  const result = await request.get("/api/speech", { headers });
+  expect(await result.json()).toEqual({ transcription:true, synthesis:false, simulatedTranscript:true });
+  for (const [type, body, status] of [
+    ["audio/webm", data, 415], ["audio/wav", Buffer.alloc(0), 400],
+    ["audio/wav", Buffer.from("fake audio"), 400], ["audio/wav", Buffer.alloc(maxBytes+1), 413],
+    ["application/json", Buffer.from('{"approved":false,"text":"hello","language":"en-IN"}'),400],
+  ] as const) {
+    expect((await request.post("/api/speech", { headers:{ ...headers, "Content-Type":type }, data:body })).status()).toBe(status);
+  }
+  expect((await request.post("/api/speech", { headers:{ ...headers, Origin:"https://other.invalid" }, data })).status()).toBe(403);
+  await page.route("**/api/speech", route => route.fulfill({ status:503 }));
+  await page.goto("/");
+  await expect(page.getByLabel("Microphone", { exact:true })).toBeDisabled();
+  await expect(page.getByLabel("Your request")).toBeEditable();
+});
+
+test("only approved localized text goes to playback, and leaving results stops it", async ({ page }) => {
+  const sent: unknown[] = [];
+  await page.route("**/api/speech", route => {
+    if (route.request().method() === "GET") return route.fulfill({
+      json:{ transcription:false, synthesis:true, simulatedTranscript:false },
+    });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ contentType:"audio/wav", body:Buffer.from(wav(new Int16Array(160000).fill(100))) });
+  });
+  await page.addInitScript(() => {
+    const pause = HTMLMediaElement.prototype.pause;
+    HTMLMediaElement.prototype.pause = function () {
+      document.body.dataset.stopped = "yes";
+      pause.call(this);
+    };
+  });
+  await page.goto("/");
+  await page.getByLabel("Your request").fill("Tailor in Pune");
+  await page.getByLabel("Continue with request").click();
+  await page.getByText("Review contacts").click();
+  await page.getByText("Run simulation").click();
+  const button = page.getByRole("button", {name:"Listen to summary"});
+  await expect(button).toBeDisabled();
+  await page.getByLabel("Send only this summary").check();
+  await page.getByLabel("Summary language").selectOption("mr-IN");
+  await expect(button).toBeDisabled();
+  expect(sent).toEqual([]);
+  await page.getByLabel("Send only this summary").check();
+  const summary = await page.locator("p[lang=mr-IN]").innerText();
+  await button.click();
+  await expect(page.getByText("Stop playback")).toBeVisible();
+  await expect.poll(() => sent).toEqual([{ approved:true, language:"mr-IN", text:summary }]);
+  await page.getByText("Back to plan").click();
+  await expect(page.locator("body")).toHaveAttribute("data-stopped","yes");
+});

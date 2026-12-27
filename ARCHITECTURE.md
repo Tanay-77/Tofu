@@ -85,6 +85,10 @@ A browser has one active ten-minute review in process memory, scoped to an HttpO
 
 The server binds a single-use approval to the full snapshot, including owner, operator, task, revision, selection, questions, disclosures, contact limit, destination and consent record. It expires within 30 seconds. The synchronous rehearsal verifies the current operator, provider, directory and consent again and consumes the approval before handoff. There is no dispatch route. This follows [OWASP transaction authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html). A review ticket establishes that the server issued a specific review, not proof that a human read it. Durable atomic claims and real authentication infrastructure remain prerequisites for any future live deployment.
 
+## Stage 05 speech
+
+The speech capability and upload route is separate from planning, discovery and approval. Its short-lived browser session cannot authorize other actions. An AudioWorklet supplies mono PCM and level measurements. The composer displays the editable transcript before submission. Speech input, business conversation and summary language are independent. Only the selected, explicitly approved summary text is synthesized. Playback and outstanding requests stop on unmount or navigation. [Speech contracts and verification](SPEECH.md) lists the environment, official API references and bounds.
+
 ## Task lifecycle and evidence
 
 1. Save the request, owner, immutable mode, local time zone and versioned brief. Move from draft to clarification if necessary, then discovery and review.

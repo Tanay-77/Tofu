@@ -1,4 +1,5 @@
 import { isComplete, type Task } from "@/domain/task";
+import { SpeechSummary } from "./speech-summary";
 import { ResultCard } from "./ui/primitives";
 
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0 });
@@ -18,6 +19,7 @@ export function Results({ task }: { task: Task }) {
           {task.status === "partial" && " Some details or replies are missing."}
         </p>
       )}
+      {task.status !== "running" && <SpeechSummary count={task.offers.length} best={best && name(best.businessId)} />}
       {task.attempts.map(attempt => {
         const offer = task.offers.find(o => o.attemptId === attempt.id);
         return (

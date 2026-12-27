@@ -29,7 +29,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <li>Review your enquiry or choose a sample to simulate replies from fictional businesses.</li>
             <li>Run the simulation to compare replies. Cancel to stop pending attempts or reset to start again.</li>
           </ol>
-          <p className="mt-5 font-semibold">This demo can’t record audio, search for businesses or place calls. Refreshing clears the draft.</p>
+          <p className="mt-5 font-semibold">Voice input, when available, starts only with your permission. Review the transcript before planning. No real calls are placed. Refreshing clears the draft.</p>
         </Dialog>
       )}
     </div>

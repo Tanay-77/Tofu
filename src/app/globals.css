@@ -148,3 +148,8 @@ dialog::backdrop { background: #20163160; }
   .button, .language { transition: none; }
   .button:enabled:active, .mascot > g { transform: none !important; }
 }
+
+.composer textarea { field-sizing: content; min-height: 4.5em; overflow-wrap: anywhere; }
+.voice-controls { font-size: 14px; padding: 14px; background: #f5f2fd; border-radius: 16px; margin-block: 10px; }
+.voice-controls select { display: block; max-width: 100%; padding: 0 12px; appearance: auto; background: white; border-radius: 10px; }
+.voice-controls meter { accent-color: #693be8; width: min(100%, 180px); }

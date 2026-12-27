@@ -44,7 +44,14 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 - [ ] Review Supabase docs. Add migrations, server-managed sessions, ownership policies and transactional event persistence in an isolated environment.
 - [ ] Test cross-user denial, privileged write restrictions, restart recovery, duplicate events and retention rules.
 
-## 5 · Live research with dialing disabled
+## 5 · Speech input and summary playback
+
+- [x] Document Saaras and Bulbul contracts, limits, configuration and [manual verification](SPEECH.md).
+- [x] Add bounded recording, a level meter, cancellation, editable transcripts and a session-protected speech route. Keep authorization separate.
+- [x] Choose spoken, business and summary languages independently. Require explicit approval of the displayed text for playback.
+- [x] Verify mocked speech responses, failures, audio validation, track cleanup and desktop and mobile journeys.
+
+### Pending live research with dialing disabled
 
 - [ ] Recheck official Sarvam chat and discovery provider contracts. Record access requirements, costs, quotas, attribution and permitted storage.
 - [ ] Add server adapters with schema validation, timeouts and explicit failure states. Keep research provenance visible. Never silently substitute fixtures.
