@@ -18,7 +18,7 @@ export function chatPayload(text: string, field?: string) {
         "Return only a JSON object, every key required. Use null or [] for absent evidence.",
         "Extract changes only. Copy names, area, constraints, preferences and fact values exactly from the text.",
         "Understand conversational and code-mixed wording. Classify intent by meaning. Never translate or invent names, models, numbers or units.",
-        "For products use the item type as subject and keep the brand and model together. In a phrase like 'Brand ka X123' the model is 'Brand X123'.",
+        "For products use only the item type as subject and keep the brand and model together. For 'Brand printer X123' use subject 'printer' and model 'Brand X123'. For 'Brand ka X123' the model is 'Brand X123'.",
         "A place followed by mein or में can specify the area. Bhav or भाव can mean price. Use null if uncertain.",
         "Never infer area from language. For a slot set slot=true. Use unclear for ambiguous times or dates.",
         "Use 24-hour HH:mm. Only set responseLanguage if explicitly requested.",

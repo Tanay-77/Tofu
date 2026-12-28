@@ -61,15 +61,13 @@ export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:bo
       {showVoice ? <div className="voice-start">
         {realtime ? <LiveTalk language={spoken} businessLanguage={language} external={external}
           onReview={(start,plan)=>onPlan(start,{language:spoken,readAloud:false},plan)}
-          onExit={text=>{if (text) {setDraft(text);setTranscript("live");typeInstead();}}} /> :
-          <Button className="talk-button" onClick={()=>{setTyping(true);void voice.start();}}>
-            <Mic size={24}/>{speech.simulatedTranscript ? "Try mock recording" : "Speak your request"}
-          </Button>}
+          saveDraft={text=>{setDraft(text);setSample("");setTranscript("live");}} /> :
+          <p role="status">Two-way voice is unavailable. You can type or dictate a draft.</p>}
         <div className="voice-options">
           <Button aria-label="Language settings" aria-haspopup="dialog" onClick={()=>setSettings(true)}>
             <Globe2 size={17}/>{languages[spoken]}<ChevronDown size={15}/>
           </Button>
-          <Button onClick={typeInstead}><Keyboard size={19}/>{draft ? "Back to draft" : "Type instead"}</Button>
+          <Button onClick={typeInstead}><Keyboard size={19}/>{draft ? "Open draft" : "Type instead"}</Button>
         </div>
         {!realtime && <p className="note">{speech.simulatedTranscript ? "Fixed sample transcript" :
           "Sarvam transcribes on stop · 30 seconds max"}</p>}

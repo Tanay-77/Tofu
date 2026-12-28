@@ -16,15 +16,16 @@ const ticket = z.strictObject({
 });
 type Props = {
   language: Language; businessLanguage:Start["businessLanguage"]; external:boolean;
-  onReview:(start:Start,plan:Enquiry)=>void; onExit:(text:string)=>void;
+  onReview:(start:Start,plan:Enquiry)=>void; saveDraft:(text:string)=>void;
 };
 
-export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Props) {
+export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}:Props) {
   const active = useRef<AbortController|null>(null);
   const [status,setStatus] = useState("");
   const [error,setError] = useState("");
   const [heard,setHeard] = useState("");
   const [prompt,setPrompt] = useState("");
+  const [retry,setRetry] = useState(false);
   const [elapsed,setElapsed] = useState(0);
   const [level,setLevel] = useState(0);
   const [output,setOutput] = useState(0);
@@ -54,15 +55,19 @@ export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Pr
     if (active.current) return;
     const controller = active.current = new AbortController();
     const {signal} = controller;
-    setError(""); setHeard(""); setPrompt(""); setElapsed(0); setLevel(0);
+    setError(""); setRetry(false); setHeard(""); setPrompt(""); setElapsed(0); setLevel(0);
     setStatus("Connecting…");
     let original:Start|undefined;
     let latest = "";
+    function preserve() {
+      const draft = [original?.text, latest !== original?.text ? latest : ""].filter(Boolean).join(" ");
+      if (draft) saveDraft(draft);
+    }
     function fail(message:string) {
       if (signal.aborted) return;
       end();
       setError(message);
-      onExit([original?.text, latest !== original?.text ? latest : ""].filter(Boolean).join(" "));
+      preserve();
     }
     const deadline = window.setTimeout(()=>fail("Connection timed out. Check the cloud agent and try again."),45000);
     signal.addEventListener("abort",()=>clearTimeout(deadline));
@@ -88,10 +93,12 @@ export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Pr
         void room.disconnect();
       });
       const dialogue = new LiveDialogue(language,async (text,previous)=>{
-        original ??= {type:"start",text,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+        const start:Start = {type:"start",text,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
           businessLanguage,responseLanguage:"English"};
-        const plan = await submit(previous ? {type:"answer",previous,text} : original,signal);
+        const plan = await submit(previous ? {type:"answer",previous,text} : start,
+          AbortSignal.any([signal,AbortSignal.timeout(21000)]));
         if (plan.provider !== (external ? "sarvam" : "fixture")) throw new Error();
+        if (!previous) original = start;
         return plan;
       });
       room.localParticipant.registerRpcMethod("tofu.turn",async ({callerIdentity,payload})=>{
@@ -112,11 +119,13 @@ export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Pr
             return "";
           }
           if (!("speech" in next)) throw new Error();
+          setRetry(!!next.retry);
+          if (next.retry) preserve();
           setPrompt(next.text);
           setStatus("Listening");
           return next.speech;
         } catch {
-          fail("Couldn’t verify that turn. Check the transcript or try again.");
+          fail("Couldn’t process that turn. Start again with a shorter request.");
           return "";
         }
       });
@@ -189,6 +198,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Pr
           <p lang={language}>{prompt || "Speak naturally. You can interrupt anytime."}</p>
         </div>
         {unlock && <Button className="primary" onClick={unlock}>Enable speaker</Button>}
+        {retry && <p className="text-sm text-muted">Still listening. You can also end and open the saved draft.</p>}
         <Button className="voice-end" onClick={end}><Square fill="currentColor" size={14}/> End conversation</Button>
         <p className="text-sm text-muted">5 min max · Yes opens review only</p>
       </div>

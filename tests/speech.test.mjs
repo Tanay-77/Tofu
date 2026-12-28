@@ -95,6 +95,7 @@ test("cloud rooms are private, short lived and scoped to the microphone",async()
     {LIVEKIT_URL:"wss://offline.livekit.cloud.invalid"},{TOFU_VOICE_AGENT:"off"}])
     assert.equal(configured({...settings,...override}),false);
   await assert.rejects(issueRoom(settings,"hi-IN",false));
+  assert.equal((await issueRoom({...settings,LIVEKIT_URL:" wss://offline.livekit.cloud/ "},"hi-IN",true)).url,settings.LIVEKIT_URL);
   const {token}=await issueRoom(settings,"hi-IN",true);
   const grants=await new TokenVerifier(settings.LIVEKIT_API_KEY,settings.LIVEKIT_API_SECRET).verify(token);
   assert.match(grants.video.room,/^tofu-/);
@@ -123,8 +124,35 @@ test("invalid or concurrent voice turns cannot complete review",async()=>{
   await assert.rejects(dialogue.reply(" ".repeat(4)));
   await assert.rejects(dialogue.reply("x".repeat(501)));
   const failed=dialogue.reply("my request");
-  await Promise.all([assert.rejects(failed),assert.rejects(dialogue.reply("yes"))]);
+  await assert.rejects(dialogue.reply("yes"));
+  assert.equal((await failed).retry,true);
   assert.equal((await dialogue.reply("yes")).review,undefined);
+});
+test("a spoken brand, product noun and exact model go directly to confirmation",async()=>{
+  const text="I want to buy an Epson printer L5321 in Jalgaon.";
+  const extract=model=>plan({type:"start",text,timezone:"Asia/Kolkata",responseLanguage:"English"},
+    {provider:"sarvam",extract:()=>({...fixture(text),subject:"printer",facts:{category:"product",model}})});
+  const dialogue=new LiveDialogue("en-IN",()=>extract("Epson L5321"));
+  const turn=await dialogue.reply(text);
+  assert.match(turn.speech,/Epson L5321 in Jalgaon.*Did I get that right/);
+  assert.equal((await dialogue.reply("Yes.")).review.originalRequest,text);
+  await assert.rejects(extract("Epson L532"));
+  await assert.rejects(extract("Epson L5322"));
+});
+test("a failed first turn and rejected correction stay spoken and cannot confirm stale details",async()=>{
+  let calls=0;
+  const dialogue=new LiveDialogue("mr-IN",async(text,previous)=>{
+    if (++calls%2) throw Error("offline failure");
+    return previous ? reply(previous,text) : start(text);
+  });
+  assert.equal((await dialogue.reply("First")).retry,true);
+  assert.match((await dialogue.reply("Epson printer L5321 in Jalgaon")).speech,/Jalgaon/);
+  assert.match((await dialogue.reply("Pune")).speech,/पुन्हा/);
+  assert.equal((await dialogue.reply("हो")).retry,true);
+  await dialogue.reply("Actually in Pune");
+  const {review}=await dialogue.reply("हो");
+  assert.equal(review.area,"Pune");
+  assert.equal(review.originalRequest,"Epson printer L5321 in Jalgaon");
 });
 const start = (text,businessLanguage="English")=>plan({type:"start",text,timezone:"Asia/Kolkata",
   responseLanguage:"English",businessLanguage},adapter,now);

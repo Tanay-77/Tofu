@@ -1,5 +1,6 @@
 import { briefSchema, commandSchema, enquirySchema, extractionSchema, prompts,
   type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
+import { productPhrasing } from "./product-mentions.ts";
 
 export interface Planner {
   provider: "fixture" | "sarvam";
@@ -61,7 +62,7 @@ function mergeFacts(old: Brief["facts"] | undefined, next: Extraction["facts"]) 
 function mentioned(text: string, value: string, model = false) {
   const compact = text.replace(/\s+/gu, " ");
   const phrase = value.replace(/\s+/gu, " ");
-  const variants = [compact, compact.replace(/ (?:ka|ki|ke|का|की|के|चा|ची|चे) /giu, " ")];
+  const variants = [compact, productPhrasing(compact), compact.replace(/ (?:ka|ki|ke|का|की|के|चा|ची|चे) /giu, " ")];
   return variants.some(source => {
     if (!model) return source.includes(phrase);
     for (let at = source.indexOf(phrase); at >= 0; at = source.indexOf(phrase,at+1)) {
