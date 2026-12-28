@@ -129,16 +129,21 @@ export function replyLanguage(text:string,detected:string|null,previous:LiveLang
 }
 
 export function introduction(text:string,language:LiveLanguage) {
-  const input = text.toLowerCase().trim().replace(/[.!?।]+$/u,"").trim();
-  const hello = /^(?:namaste|नमस्ते|नमस्कार|hi|hello|हेलो|hey tofu)$/u.test(input);
+  const normalized=text.toLowerCase().replace(/[,.!?।\s]+/gu," ").trim();
+  const input=normalized.replace(/^(?:namaste|नमस्ते|नमस्कार|hi|hello|हेलो|hey)(?: |$)/u,"")
+    .replace(/^(?:tofu|टोफू)(?: |$)/u,"").replace(/ (?:tofu|टोफू)$/u,"");
+  const hello=!!normalized && !input;
+  const help=/^(?:what (?:all )?can you (?:do|help with)(?: for me)?|how can you help(?: me)?)$/u.test(input)
+    || /^(?:(?:aap |tum )?kya kar sakt[aei] (?:ho|hain)|(?:आप |तुम )?क्या कर सकत[ीे] (?:हो|हैं))$/u.test(input)
+    || /^(?:तू काय करू शकतेस|तुम्ही काय करू शकता|tu kay karu shaktes|tumhi kay karu shakta)$/u.test(input);
   const identity = /^(?:who are you|what is your name|what's your name|तू कोण आहेस|तुम्ही कोण आहात|tu kon ahes|tumhi kon ahat)$/u.test(input)
     || /^(?:(?:aap|tum|tu|tofu|आप|तुम|तू|टोफू) )?(?:kon|kaun|कौन|कोन) (?:ho|hai|hain|हो|है|हैं)$/u.test(input);
-  if (hello || identity) {
+  if (hello || identity || (help && !regionalCopy(language))) {
     if (language==="mr-IN") return "मी टोफू आहे. मी किंमत किंवा उपलब्धता विचारू शकते. काय विचारायचं आहे?";
     if (language==="hi-IN") return "मैं टोफू हूँ। मैं कीमत या उपलब्धता पूछ सकती हूँ। आपको क्या पता करना है?";
     const local = regionalCopy(language);
     if (local) return "Tofu. "+local.questions.subject;
-    return "I'm Tofu. I can check prices and availability. What should I ask about?";
+    return "I'm Tofu. I can help you check prices, opening hours and availability. What would you like to find out?";
   }
   const person = text.trim().match(/^([\p{L}\p{M}.'-]+)\s+(?:kon|kaun|कौन|कोन)\s+(?:hai|है|हैं)[?.!।]*$/iu);
   if (language==="hi-IN" && person) return "आप किस "+person[1]+" की बात कर रहे हैं?";

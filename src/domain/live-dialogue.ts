@@ -1,4 +1,4 @@
-import type { Enquiry } from "./enquiry.ts";
+import type { Enquiry, SpokenReply } from "./enquiry.ts";
 import { PlanningUnavailable } from "./planning-error.ts";
 import type { Language } from "./speech.ts";
 import { copyFor, voiceReply } from "./voice-turn.ts";
@@ -29,11 +29,23 @@ export class LiveDialogue {
   private preferred?:LiveLanguage;
   private current:LiveLanguage;
   get language() { return this.current; }
-  private readonly update:(text:string, previous:Enquiry|undefined, language:LiveLanguage)=>Promise<Enquiry>;
+  private readonly update:(text:string, previous:Enquiry|undefined, language:LiveLanguage)=>Promise<Enquiry|SpokenReply>;
 
   constructor(language:Language, update:LiveDialogue["update"]) {
     this.current = language;
     this.update = update;
+  }
+
+  private converse(speech:string,language:LiveLanguage) {
+    if (this.plan && !this.correcting && !this.retry) {
+      const follow=livePrompt(this.plan,language);
+      const answer=speech.replace(/[^.?!।]*\?$/u,"").trim() || speech;
+      if (answer.length+1+follow.speech.length<=300)
+        return {text:answer+" "+follow.text,speech:answer+" "+follow.speech};
+      // Don't let a yes after an aside confirm an unheard readback.
+      if (!this.plan.missingFields.length) this.correcting=true;
+    }
+    return {text:speech,speech};
   }
 
   async reply(text:string,detected:LiveLanguage=this.current):Promise<{review:Enquiry}|{speech:string;text:string;retry?:boolean;hint?:string}> {
@@ -54,10 +66,7 @@ export class LiveDialogue {
           ...(this.retry && {retry:true})};
       }
       const greeting = introduction(text,language);
-      if (greeting) {
-        if (this.plan) this.correcting = true;
-        return {text:greeting,speech:greeting};
-      }
+      if (greeting) return this.converse(greeting,language);
       const kind = voiceReply(text);
       const complete = this.plan && !this.plan.missingFields.length;
       if (kind==="yes" && this.plan && complete && !this.correcting && !this.retry) {
@@ -67,7 +76,9 @@ export class LiveDialogue {
       if (kind==="no" && complete) this.correcting = true;
       if (kind==="answer") {
         try {
-          this.plan = await this.update(text,this.plan,language);
+          const result=await this.update(text,this.plan,language);
+          if ("speech" in result) return this.converse(result.speech,language);
+          this.plan=result;
           this.retry = false;
           this.problem = undefined;
         } catch (error) {

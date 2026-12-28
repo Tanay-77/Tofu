@@ -8,7 +8,7 @@ import type { Enquiry } from "@/domain/enquiry";
 import { LiveDialogue } from "@/domain/live-dialogue";
 import { replyLanguage, type LiveLanguage } from "@/domain/live-languages";
 import type { Language } from "@/domain/speech";
-import { submit, type Start } from "./planner";
+import { submitVoice, type Start } from "./planner";
 import { Dialog } from "./ui/dialog";
 import { Button } from "./ui/primitives";
 
@@ -98,8 +98,12 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
       const dialogue = new LiveDialogue(language,async (text,previous,spokenLanguage)=>{
         const start:Start = {type:"start",text,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
           businessLanguage,responseLanguage:"English",spokenLanguage};
-        const plan = await submit(previous ? {type:"answer",previous,text,spokenLanguage} : start,
+        const plan = await submitVoice(previous ? {type:"answer",previous,text,spokenLanguage} : start,
           AbortSignal.any([signal,AbortSignal.timeout(21000)]));
+        if ("speech" in plan) {
+          if (!external) throw new Error();
+          return plan;
+        }
         if (plan.provider !== (external ? "sarvam" : "fixture")) throw new Error();
         if (!previous) original = start;
         return plan;
@@ -138,6 +142,22 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
       };
       room.localParticipant.registerRpcMethod("tofu.turn",request=>turn(request,false));
       room.localParticipant.registerRpcMethod("tofu.turn.v2",request=>turn(request,true));
+      let ready!:()=>void;
+      const attached=new Promise<void>(resolve=>{ready=resolve;});
+      let published!:()=>void;
+      const microphone=new Promise<void>(resolve=>{published=resolve;});
+      signal.addEventListener("abort",ready,{once:true});
+      signal.addEventListener("abort",published,{once:true});
+      let greeted=false;
+      room.localParticipant.registerRpcMethod("tofu.ready",async({callerIdentity,payload})=>{
+        if (!room.remoteParticipants.get(callerIdentity)?.isAgent || !payload || payload.length>160) return "skip";
+        await Promise.all([attached,microphone]);
+        if (signal.aborted || greeted || latest || room.localParticipant.isSpeaking) return "skip";
+        greeted=true;
+        setCaptionLanguage(language);
+        setPrompt(payload);
+        return "ready";
+      });
       room.on(sdk.RoomEvent.TrackSubscribed,(track,_,participant)=>{
         if (!participant.isAgent || track.kind!==sdk.Track.Kind.Audio || signal.aborted) return;
         connected = true;
@@ -152,8 +172,10 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         },80);
         setStatus("Listening");
         function resume() {
-          void audio.play().then(()=>{if (!signal.aborted) setUnlock(null);})
+          // A silent remote track can defer 'playing' until the first speech packet.
+          void audio.play().then(()=>{if (!signal.aborted) { setUnlock(null); ready(); }})
             .catch(()=>{if (!signal.aborted) setUnlock(()=>resume);});
+          if (!audio.paused) ready();
         }
         resume();
       });
@@ -183,6 +205,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
       await room.connect(url,token);
       if (signal.aborted) return void room.disconnect();
       await room.localParticipant.publishTrack(mic,{source:sdk.Track.Source.Microphone});
+      published();
       if (!signal.aborted && !connected) setStatus("Waiting for Tofu…");
     } catch (e) {
       fail(e instanceof DOMException && e.name==="NotAllowedError" ?

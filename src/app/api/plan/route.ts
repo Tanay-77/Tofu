@@ -1,6 +1,6 @@
 import { commandSchema } from "@/domain/enquiry";
 import { fixture } from "@/domain/fixture-planner";
-import { plan } from "@/domain/planning";
+import { plan, resolveTurn } from "@/domain/planning";
 import { sarvam } from "@/server/providers/sarvam";
 import { PlanningUnavailable } from "@/domain/planning-error";
 
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       if (mode !== "sarvam" || process.env.NODE_ENV !== "production" ||
           process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production" ||
           process.env.CI || !key?.trim()) throw new PlanningUnavailable("configuration");
-      return Response.json(await plan(input.data, sarvam(key.trim())));
+      return Response.json(await resolveTurn(input.data, sarvam(key.trim())));
     }
     return Response.json(await plan(input.data, { provider: "fixture", extract: fixture }));
   } catch (error) {

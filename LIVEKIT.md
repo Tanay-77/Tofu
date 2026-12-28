@@ -44,7 +44,13 @@ The website stays on Vercel. LiveKit Cloud runs the Python voice worker in [agen
 
 ## Verify without calling
 
-For the multilingual upgrade deploy the website and run `lk agent deploy` from the agent directory. Keep the project and existing secrets. Reconnect after both deployments. Only the updated pair supports automatic language changes.
+Deploy the website and run `lk agent deploy` from the agent directory. Keep the project and existing secrets. Reconnect after both deployments.
+
+### Check the opening conversation
+
+1. Sign in and choose Talk to Tofu. Allow the mic and use Enable speaker if prompted. Wait for Tofu to introduce itself and ask what you need. The agent uses [LiveKit RPC](https://docs.livekit.io/transport/data/rpc/) `tofu.ready` to wait for speaker attachment and mic publication. Speaking first skips the greeting.
+2. Say “Hello Tofu, what can you do?” Listen for examples. Then ask “Give me another example.” Common introductions work locally. Other conversational turns use [Sarvam chat](https://docs.sarvam.ai/api/token-factory/chat-completions) with `sarvam-105b-conversations` in production.
+3. Say “Mujhe gym join karni hai.” When asked for the area, ask what Tofu can do, then say “Jalgaon.” Check that the gym request survives the aside. Interrupt a reply with a correction and check the final readback. Saying yes opens review only. End the test there.
 
 [Saaras auto detection](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/realtime-streaming) follows each turn. [Bulbul v3](https://docs.sarvam.ai/api/api-guides-tutorials/models/bulbul) can answer in Indian English, Hindi, Marathi, Gujarati, Bengali, Kannada, Malayalam, Odia, Punjabi, Tamil and Telugu. Say "Kya hum Hindi mein baat kar sakte hain?" to keep replies in Hindi for the rest of the session. Ask for another language to switch again. Tofu carries the current enquiry forward and keeps the business and summary languages separate. Short replies and names can be ambiguous. An unsupported detection falls back to the last supported language or the greeting language. This setting leaves business calls and summary language independent. To check switching, ask “Aap kaun ho?” and then ask a price question in a different supported language.
 

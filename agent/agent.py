@@ -28,12 +28,28 @@ def settings(metadata):
 
 class Tofu(Agent):
     def __init__(self, participant, identity, adaptive=False):
-        super().__init__(instructions="Speak only the reviewed planner prompts.")
+        super().__init__(instructions="Speak only the greeting and validated replies.")
         self.participant = participant
         self.identity = identity
         self.generation = 0
         self.adaptive = adaptive
         self.detected = None
+
+    async def greet(self, language, wait_for_audio):
+        if self.generation:
+            return
+        if wait_for_audio:
+            try:
+                ready = await self.participant.perform_rpc(
+                    destination_identity=self.identity, method="tofu.ready",
+                    payload=greetings[language], response_timeout=20.0,
+                )
+            except Exception:
+                return  # The browser may already have left.
+            if ready != "ready":
+                return
+        if not self.generation and self.session.user_state != "speaking":
+            self.session.say(greetings[language], allow_interruptions=True, add_to_chat_ctx=False)
 
     def transcribed(self, event):
         if event.is_final:
@@ -94,7 +110,8 @@ async def entrypoint(ctx: agents.JobContext):
     logging.getLogger("livekit.agents").setLevel(logging.WARNING)
     await ctx.connect()
     await asyncio.wait_for(ctx.wait_for_participant(identity=identity), timeout=30)
-    adaptive = json.loads(ctx.job.metadata).get("protocol") == 2
+    metadata = json.loads(ctx.job.metadata)
+    adaptive = metadata.get("protocol") == 2
     session = make_session(language, adaptive)
     assistant = Tofu(ctx.room.local_participant, identity, adaptive)
     session.on("user_input_transcribed", assistant.transcribed)
@@ -102,8 +119,7 @@ async def entrypoint(ctx: agents.JobContext):
     await session.start(room=ctx.room, agent=assistant, record=False)
     timer = asyncio.get_running_loop().call_later(300, lambda: session.shutdown(drain=False))
     session.on("close", lambda _: timer.cancel())
-    if assistant.generation == 0:
-        session.say(greetings[language], allow_interruptions=True, add_to_chat_ctx=False)
+    await assistant.greet(language, metadata.get("ready") is True)
 
 
 if __name__ == "__main__":

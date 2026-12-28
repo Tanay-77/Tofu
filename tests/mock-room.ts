@@ -12,6 +12,7 @@ export class Room {
     isSpeaking:false,
     audioLevel:0.4,
     registerRpcMethod(name:string,turn:unknown) {
+      if (name==="tofu.ready") Object.assign(window,{mockReady:turn});
       if (name==="tofu.turn") Object.assign(window,{mockTurn:turn});
       if (name==="tofu.turn.v2") Object.assign(window,{adaptiveTurn:turn});
     },

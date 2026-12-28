@@ -3,7 +3,7 @@ import { LiveDialogue } from "../src/domain/live-dialogue.ts";
 import { replyLanguage, livePrompt, requestedLanguage } from "../src/domain/live-languages.ts";
 import { configured, issueRoom, voiceChecks } from "../src/server/livekit.ts";
 import { TokenVerifier } from "livekit-server-sdk";
-import { plan } from "../src/domain/planning.ts";
+import { plan, resolveTurn } from "../src/domain/planning.ts";
 import { chatPayload, readCompletion } from "../src/domain/chat-contract.ts";
 import { sarvam } from "../src/server/providers/sarvam.ts";
 import { PlanningUnavailable } from "../src/domain/planning-error.ts";
@@ -100,6 +100,42 @@ const turn=(data={})=>({
   removeMandatory:[],removePreferences:[],clarification:null,...data,
 });
 const mockChat=extract=>({provider:"sarvam",extract});
+test("help and small talk stay conversational across a real enquiry and a follow-up",async()=>{
+  const outputs=[
+    {speech:"You could ask about a store's hours. What are you curious about?"},
+    turn({subject:"gym",facts:{category:"gym",membership:null}}),
+    {speech:"Of course, take your time."},
+    turn({area:"Jalgaon"}),
+  ];
+  const inputs=[];
+  const adapter=sarvam("offline",async(_,options)=>{
+    const body=JSON.parse(options.body);
+    assert.equal(body.model,"sarvam-105b-conversations");
+    inputs.push(JSON.parse(body.messages[1].content));
+    return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify({turn:outputs.shift()})}}]});
+  });
+  const dialogue=new LiveDialogue("en-IN",(text,previous,spokenLanguage)=>resolveTurn(
+    previous?{type:"answer",text,previous,spokenLanguage}:{...spokenStart(text),spokenLanguage},adapter));
+  assert.match((await dialogue.reply("Hello Tofu, what can you do?")).speech,/opening hours/);
+  assert.match((await dialogue.reply("Tofu tum kya kar sakti ho?","hi-IN")).speech,/टोफू/);
+  assert.equal(inputs.length,0);
+  assert.match((await dialogue.reply("Give me an example please","en-IN")).speech,/store/);
+  assert.match((await dialogue.reply("Hi Tofu, find a gym")).speech,/area|city/i);
+  assert.equal(inputs[1].previous,undefined);
+  assert.match((await dialogue.reply("Hang on a sec")).speech,/time.*(area|city)/i);
+  await dialogue.reply("Jalgaon");
+  assert.equal(inputs[3].previous.subject,"gym");
+  const {review}=await dialogue.reply("yes");
+  assert.equal(review.area,"Jalgaon");
+  assert.equal(review.originalRequest,"Hi Tofu, find a gym");
+});
+test("speech cannot smuggle plan actions or become a typed plan",async()=>{
+  for (const result of [{speech:"Sure",allowedActions:["call"]},{speech:"OK",...turn()},{speech:"What is your OTP?"}]) {
+    await assert.rejects(readCompletion(Response.json({choices:[{finish_reason:"stop",
+      message:{content:JSON.stringify({turn:result})}}]}),true));
+  }
+  await assert.rejects(plan(spokenStart("hey"),mockChat(()=>({speech:"hello"}))));
+});
 test("the same spoken planner handles a gym, repair, dentist and custom item",async()=>{
   for(const [text,subject,area,category,mandatory] of [
     [gymRequest,"gym","Jalgaon","gym",[]],
@@ -300,7 +336,7 @@ test("cloud rooms are private, short lived and scoped to the microphone",async()
   assert.ok(grants.exp<=Date.now()/1000+91);
   const [agent]=grants.roomConfig.agents;
   assert.equal(agent.agentName,"tofu");
-  assert.deepEqual(JSON.parse(agent.metadata),{identity:grants.sub,language:"hi-IN",protocol:2});
+  assert.deepEqual(JSON.parse(agent.metadata),{identity:grants.sub,language:"hi-IN",protocol:2,ready:true});
 });
 test("hands-free turns reuse the plan, accept corrections and terminate at review",async()=>{
   const dialogue=new LiveDialogue("hi-IN",(text,previous)=>previous?reply(previous,text):start(text));

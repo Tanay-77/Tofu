@@ -20,7 +20,7 @@ export function sarvam(key: string, send:typeof fetch=fetch): Planner {
           await response.body?.cancel();
           response = await request(true);
         }
-        return await readCompletion(response);
+        return await readCompletion(response,!!context?.spokenLanguage);
       } catch (error) {
         if (signal.aborted || (error instanceof Error && error.name==="TimeoutError"))
           throw new PlanningUnavailable("timeout");

@@ -83,3 +83,11 @@ export const conversationSchema = extractionSchema.extend({
   removeMandatory: list,
   removePreferences: list,
 });
+
+// A conversational response has no plan, recipients, actions or approval fields.
+export const spokenReplySchema = z.strictObject({
+  speech:z.string().trim().min(1).max(240).regex(/^[^<>\r\n]+$/u)
+    .refine(s=>!/(?:https?:|www\.|@|\b(?:otp|password|card number|cvv)\b|ओटीपी|पासवर्ड)/iu.test(s)),
+});
+export type SpokenReply = z.infer<typeof spokenReplySchema>;
+export const voiceResultSchema = z.strictObject({turn:z.union([spokenReplySchema,conversationSchema])});

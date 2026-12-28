@@ -48,6 +48,7 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 
 ## 5 · Speech input and summary playback
 
+- [x] Verify greeting coordination, interruptions and conversational asides during an enquiry offline. [Check deployed audio separately](LIVEKIT.md#check-the-opening-conversation).
 - [x] Add automatic language changes and Simran speech for [LiveKit conversations](LIVEKIT.md). Verify 11 prompt languages and language switching offline.
 
 - [x] Add the [LiveKit Cloud speech bridge](LIVEKIT.md). Verify interrupted replies offline and hands-free corrections, session cleanup and review in mocked browsers.

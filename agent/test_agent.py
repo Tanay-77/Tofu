@@ -17,6 +17,25 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         prop.start()
         self.addCleanup(prop.stop)
 
+    async def test_greet_after_browser_audio(self):
+        self.remote.perform_rpc.return_value = "ready"
+        await self.assistant.greet("hi-IN", True)
+        self.assertEqual(self.remote.perform_rpc.await_args.kwargs["method"], "tofu.ready")
+        self.voice.say.assert_called_once_with(greetings["hi-IN"], allow_interruptions=True, add_to_chat_ctx=False)
+
+    async def test_disconnected_browser_does_not_trigger_a_late_greeting(self):
+        self.remote.perform_rpc.side_effect = TimeoutError()
+        await self.assistant.greet("en-IN", True)
+        self.voice.say.assert_not_called()
+
+    async def test_user_can_speak_first(self):
+        async def interrupt(**kwargs):
+            self.assistant.state_changed(SimpleNamespace(new_state="speaking"))
+            return "ready"
+        self.remote.perform_rpc.side_effect = interrupt
+        await self.assistant.greet("en-IN", True)
+        self.voice.say.assert_not_called()
+
     async def turn(self):
         with self.assertRaises(StopResponse):
             await self.assistant.on_user_turn_completed(None, SimpleNamespace(text_content="Pune"))

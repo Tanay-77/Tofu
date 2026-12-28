@@ -1,5 +1,5 @@
 import { briefSchema, commandSchema, conversationSchema, enquirySchema, extractionSchema, prompts,
-  type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
+  spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
 import { productPhrasing } from "./product-mentions.ts";
 
 export type PlanningContext = {
@@ -80,6 +80,11 @@ function mentioned(text: string, value: string, model = false) {
 }
 
 export async function plan(input: unknown, adapter: Planner, now = new Date()): Promise<Enquiry> {
+  const result=await resolveTurn(input,adapter,now);
+  return enquirySchema.parse(result);
+}
+
+export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()):Promise<Enquiry|SpokenReply> {
   const cmd = commandSchema.parse(input);
   if (cmd.type === "edit") return review(cmd.brief, "manual");
   const old = cmd.type === "answer" ? cmd.previous : undefined;
@@ -90,6 +95,8 @@ export async function plan(input: unknown, adapter: Planner, now = new Date()): 
     context.previous={subject,facts,intent,date,timeWindow,mandatory,preferences,clarification,areaKnown:!!old.area};
   }
   const result = await adapter.extract(cmd.text,field,context);
+  if (cmd.spokenLanguage && adapter.provider==="sarvam" && result && typeof result==="object" && "speech" in result)
+    return spokenReplySchema.parse(result);
   const change = adapter.provider==="fixture" ?
     {...extractionSchema.parse(result),clarification:null,removeMandatory:[],removePreferences:[]} :
     conversationSchema.parse(result);

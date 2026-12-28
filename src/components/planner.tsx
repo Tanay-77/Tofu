@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
-import { briefSchema, commandSchema, enquirySchema, prompts, type Brief, type Enquiry } from "@/domain/enquiry";
+import { briefSchema, commandSchema, enquirySchema, spokenReplySchema, prompts, type Brief, type Enquiry } from "@/domain/enquiry";
 import { fixture } from "@/domain/fixture-planner";
 import { PlanningUnavailable } from "@/domain/planning-error";
 import type { VoiceSession } from "@/domain/voice-turn";
@@ -11,7 +11,7 @@ import { Button } from "./ui/primitives";
 type Command = z.infer<typeof commandSchema>;
 export type Start = Extract<Command, { type: "start" }>;
 
-export async function submit(command: Command, signal?:AbortSignal) {
+async function submitData(command: Command, signal?:AbortSignal):Promise<unknown> {
   const response = await fetch("/api/plan", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(command), signal,
@@ -19,7 +19,17 @@ export async function submit(command: Command, signal?:AbortSignal) {
   if (response.status===503 || response.status===504 || response.status===429)
     throw PlanningUnavailable.fromResponse(await response.json().catch(()=>null),response.status);
   if (!response.ok) throw new Error();
-  return enquirySchema.parse(await response.json());
+  return response.json();
+}
+
+export async function submit(command: Command, signal?:AbortSignal) {
+  return enquirySchema.parse(await submitData(command,signal));
+}
+
+export async function submitVoice(command:Command,signal:AbortSignal) {
+  const data=await submitData(command,signal);
+  if (data && typeof data==="object" && "speech" in data) return spokenReplySchema.parse(data);
+  return enquirySchema.parse(data);
 }
 
 const labels = {
