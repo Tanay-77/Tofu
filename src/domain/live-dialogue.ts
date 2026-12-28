@@ -1,4 +1,4 @@
-import type { Enquiry, SpokenReply } from "./enquiry.ts";
+import type { Enquiry, FollowUp, SpokenReply, VoiceHistory } from "./enquiry.ts";
 import { PlanningUnavailable } from "./planning-error.ts";
 import type { Language } from "./speech.ts";
 import { copyFor, voiceReply } from "./voice-turn.ts";
@@ -44,6 +44,7 @@ type Reply={review:Enquiry}|{speech:string;text:string;retry?:boolean;hint?:stri
 
 export class LiveDialogue {
   private plan?:Enquiry;
+  private history:VoiceHistory=[];
   private correcting = false;
   private retry = false;
   private problem?:PlanningUnavailable;
@@ -55,7 +56,7 @@ export class LiveDialogue {
   private preferred?:LiveLanguage;
   private current:LiveLanguage;
   get language() { return this.current; }
-  private readonly update:(text:string, previous:Enquiry|undefined, language:LiveLanguage)=>Promise<Enquiry|SpokenReply>;
+  private readonly update:(text:string, previous:Enquiry|undefined, language:LiveLanguage, history:VoiceHistory)=>Promise<Enquiry|SpokenReply|FollowUp>;
 
   constructor(language:Language, update:LiveDialogue["update"]) {
     this.current = language;
@@ -112,7 +113,7 @@ export class LiveDialogue {
     try {
       const requested = requestedLanguage(text);
       if (requested) this.preferred = requested;
-      const shortAnswer=this.plan && /^[a-z0-9-]+[.!?]*$/i.test(text.trim());
+      const shortAnswer=(this.plan || this.history.length) && /^[a-z0-9-]+[.!?]*$/i.test(text.trim());
       const language = this.current = this.preferred ?? (shortAnswer ? this.current : detected);
       const regional = regionalCopy(language);
       if (requested) {
@@ -120,7 +121,7 @@ export class LiveDialogue {
         const lead = languageAcknowledgement[requested];
         const follow = this.retry || this.correcting ? (this.plan ? copy.change : copy.questions.subject) :
           this.plan ? livePrompt(this.plan,language).text : copy.questions.subject;
-        const prompt = lead+" "+follow;
+        const prompt = this.history.length ? lead : lead+" "+follow;
         return {text:prompt,speech:prompt.length<=300 ? prompt : lead+" "+copy.more,
           ...(this.retry && {retry:true})};
       }
@@ -133,11 +134,20 @@ export class LiveDialogue {
         return {review:this.plan};
       }
       if (kind==="no" && complete) this.correcting = true;
-      if (kind==="answer") {
+      // Until the readback, even a yes or no can be an answer to a question.
+      if (kind==="answer" || this.history.length) {
         try {
-          const result=await this.update(text,this.plan,language);
+          const result=await this.update(text,this.plan,language,this.history);
+          if ("question" in result) {
+            if (this.plan || this.history.length>=8) throw new Error("Invalid follow-up");
+            this.history=[...this.history,{user:text,question:result.question}];
+            this.retry=false;
+            this.problem=undefined;
+            return {text:result.question,speech:result.question};
+          }
           if ("speech" in result) return this.converse(result.speech,language);
           this.plan=result;
+          this.history=[];
           this.retry = false;
           this.problem = undefined;
         } catch (error) {

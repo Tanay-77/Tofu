@@ -95,17 +95,19 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         room.removeAllListeners();
         void room.disconnect();
       });
-      const dialogue = new LiveDialogue(language,async (text,previous,spokenLanguage)=>{
+      const dialogue = new LiveDialogue(language,async (text,previous,spokenLanguage,history)=>{
         const start:Start = {type:"start",text,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
           businessLanguage,responseLanguage:"English",spokenLanguage};
-        const plan = await submitVoice(previous ? {type:"answer",previous,text,spokenLanguage} : start,
+        const plan = await submitVoice(previous ? {type:"answer",previous,text,spokenLanguage} :
+          external ? {...start,history} : start,
           AbortSignal.any([signal,AbortSignal.timeout(21000)]));
-        if ("speech" in plan) {
+        if ("speech" in plan || "question" in plan) {
           if (!external) throw new Error();
+          if ("question" in plan) original ??= start;
           return plan;
         }
         if (plan.provider !== (external ? "sarvam" : "fixture")) throw new Error();
-        if (!previous) original = start;
+        if (!previous) original ??= start;
         return plan;
       });
       const turns=new TurnFilter();

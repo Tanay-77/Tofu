@@ -1,9 +1,10 @@
 import { briefSchema, commandSchema, conversationSchema, enquirySchema, extractionSchema, prompts,
-  spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
+  collectionSchema, type FollowUp, type VoiceHistory, spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
 import { productPhrasing } from "./product-mentions.ts";
 
 export type PlanningContext = {
   spokenLanguage?:string;
+  history?:VoiceHistory;
   previous?:Pick<Brief,"subject"|"facts"|"intent"|"date"|"timeWindow"|"mandatory"|"preferences"|"clarification"> & {areaKnown:boolean};
 };
 export interface Planner {
@@ -112,36 +113,48 @@ function alreadyAnswered(question:string,updated:Enquiry) {
   return updated.facts.category==="product" && !!updated.facts.model && /which (?:product )?model|कौन सा मॉडल|कोणतं मॉडेल/iu.test(question);
 }
 
-export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()):Promise<Enquiry|SpokenReply> {
+export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()):Promise<Enquiry|SpokenReply|FollowUp> {
   const cmd = commandSchema.parse(input);
   if (cmd.type === "edit") return review(cmd.brief, "manual");
   const old = cmd.type === "answer" ? cmd.previous : undefined;
   const field = old?.missingFields[0];
   const context:PlanningContext = {spokenLanguage:cmd.spokenLanguage};
+  if (cmd.type==="start" && cmd.history) {
+    if (!cmd.spokenLanguage || adapter.provider!=="sarvam") throw new Error("Invalid conversation");
+    context.history=cmd.history;
+  }
   if (old) {
     const {subject,facts,intent,date,timeWindow,mandatory,preferences,clarification}=old;
     context.previous={subject,facts,intent,date,timeWindow,mandatory,preferences,clarification,areaKnown:!!old.area};
   }
-  const result = await adapter.extract(cmd.text,field,context);
+  let result = await adapter.extract(cmd.text,field,context);
+  const evidence=[...(context.history ?? []).map(pair=>pair.user),cmd.text];
+  if (context.history) {
+    const collected=collectionSchema.parse({turn:result}).turn;
+    if ("question" in collected || "speech" in collected) return collected;
+    result={...collected,clarification:null,removeMandatory:[],removePreferences:[]};
+  }
+  const supportedSpan=(value:string,model=false)=>evidence.some(text=>mentioned(text,value,model));
+  const literal=(value:string)=>evidence.some(text=>text.includes(value));
   if (cmd.spokenLanguage && adapter.provider==="sarvam" && result && typeof result==="object" && "speech" in result)
     return spokenReplySchema.parse(result);
   const change = adapter.provider==="fixture" ?
     {...extractionSchema.parse(result),clarification:null,removeMandatory:[],removePreferences:[]} :
     conversationSchema.parse(result);
-  if (change.subject && change.subject!==old?.subject && !mentioned(cmd.text,change.subject))
+  if (change.subject && change.subject!==old?.subject && !supportedSpan(change.subject))
     throw new Error("Missing subject evidence");
   for (const [key,value] of Object.entries(change.facts ?? {})) {
     if (key === "category" || !value) continue;
     if (old && old.facts.category===change.facts?.category &&
         Object.entries(old.facts).some(([name,entry])=>name===key && entry===value)) continue;
     const supported = key === "model" || key === "service"
-      ? mentioned(cmd.text,value,key === "model") : cmd.text.includes(value);
+      ? supportedSpan(value,key === "model") : literal(value);
     if (!supported) throw new Error("Missing fact evidence");
   }
-  if (change.area && change.area!==old?.area && !cmd.text.includes(change.area))
+  if (change.area && change.area!==old?.area && !literal(change.area))
     throw new Error("Missing area evidence");
   for (const key of ["mandatory","preferences"] as const)
-    if (change[key].some(span=>!cmd.text.includes(span) && !old?.[key].includes(span)))
+    if (change[key].some(span=>!literal(span) && !old?.[key].includes(span)))
       throw new Error("Missing evidence");
   const timezone = cmd.type === "start" ? cmd.timezone : cmd.previous.timezone;
   const replacePrice = adapter.provider==="fixture" && (field === "conflict" || /actually|instead|change/i.test(cmd.text))
@@ -163,7 +176,7 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
     (!replacePrice || !/^(under|over|above|below|at most|at least)/i.test(s)));
   const preferred = (old?.preferences ?? []).filter(s=>!change.removePreferences.includes(s));
   const updated = review({
-    originalRequest: old?.originalRequest ?? cmd.text, sourceLanguage: old?.sourceLanguage ?? change.sourceLanguage,
+    originalRequest: old?.originalRequest ?? evidence[0], sourceLanguage: old?.sourceLanguage ?? change.sourceLanguage,
     businessLanguage: cmd.type === "start" ? cmd.businessLanguage : cmd.previous.businessLanguage,
     responseLanguage: change.responseLanguage ?? (cmd.type === "start" ? cmd.responseLanguage : cmd.previous.responseLanguage),
     timezone, intent: change.intent ?? old?.intent ?? "details",

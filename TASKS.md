@@ -49,6 +49,7 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 ## 5 · Speech input and summary playback
 
 - [x] Verify one greeting, consistent speaker settings, city-first answers, corrections and concise spoken questions offline. [Check deployed audio separately](LIVEKIT.md#check-the-opening-conversation).
+- [x] Test conversational collection before planning with mixed-language replies, city-first requests, corrections and user-only evidence. Verify deployed audio separately.
 - [x] Test duplicate voice transcripts, echoed questions and recovery from missing extractions without confirming stale plans.
 - [x] Add automatic language changes and Simran speech for [LiveKit conversations](LIVEKIT.md). Verify 11 prompt languages and language switching offline.
 

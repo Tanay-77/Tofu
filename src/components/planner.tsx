@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
-import { briefSchema, commandSchema, enquirySchema, spokenReplySchema, prompts, type Brief, type Enquiry } from "@/domain/enquiry";
+import { briefSchema, commandSchema, enquirySchema, followUpSchema, spokenReplySchema, prompts, type Brief, type Enquiry } from "@/domain/enquiry";
 import { fixture } from "@/domain/fixture-planner";
 import { PlanningUnavailable } from "@/domain/planning-error";
 import type { VoiceSession } from "@/domain/voice-turn";
@@ -28,6 +28,7 @@ export async function submit(command: Command, signal?:AbortSignal) {
 
 export async function submitVoice(command:Command,signal:AbortSignal) {
   const data=await submitData(command,signal);
+  if (data && typeof data==="object" && "question" in data) return followUpSchema.parse(data);
   if (data && typeof data==="object" && "speech" in data) return spokenReplySchema.parse(data);
   return enquirySchema.parse(data);
 }

@@ -60,8 +60,10 @@ export const enquirySchema = briefSchema.extend({
 });
 export type Brief = z.infer<typeof briefSchema>;
 export type Enquiry = z.infer<typeof enquirySchema>;
+const historySchema=z.array(z.strictObject({user:line,question})).max(8);
+export type VoiceHistory=z.infer<typeof historySchema>;
 export const commandSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("start"), text: line, timezone: zone, businessLanguage, responseLanguage: line, spokenLanguage:language.optional() }),
+  z.strictObject({ type: z.literal("start"), text: line, timezone: zone, businessLanguage, responseLanguage: line, spokenLanguage:language.optional(),history:historySchema.optional() }),
   z.strictObject({ type: z.literal("answer"), text: line, previous: enquirySchema, spokenLanguage:language.optional() }),
   z.strictObject({ type: z.literal("edit"), brief: briefSchema }),
 ]);
@@ -91,3 +93,10 @@ export const spokenReplySchema = z.strictObject({
 });
 export type SpokenReply = z.infer<typeof spokenReplySchema>;
 export const voiceResultSchema = z.strictObject({turn:z.union([spokenReplySchema,conversationSchema])});
+export const followUpSchema=z.strictObject({question});
+export type FollowUp=z.infer<typeof followUpSchema>;
+// A question keeps the conversation open. Only a grounded, complete request
+// can leave collection and enter the ordinary planner.
+export const collectionSchema=z.strictObject({turn:z.union([
+  followUpSchema, spokenReplySchema, extractionSchema.extend({subject:line,area:line}),
+])});

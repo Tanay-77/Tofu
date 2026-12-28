@@ -100,6 +100,62 @@ const turn=(data={})=>({
   removeMandatory:[],removePreferences:[],clarification:null,...data,
 });
 const mockChat=extract=>({provider:"sarvam",extract});
+function completeRequest(fields) {
+  const {removeMandatory,removePreferences,clarification,...data}=turn(fields);
+  assert.equal(clarification,null);
+  assert.deepEqual([removeMandatory,removePreferences],[[],[]]);
+  return data;
+}
+function liveConversation(outputs) {
+  const requests=[];
+  const provider=sarvam("offline",async(_,options)=>{
+    const body=JSON.parse(options.body);
+    requests.push({schema:body.response_format.json_schema.name,...JSON.parse(body.messages[1].content)});
+    return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify({turn:outputs.shift()})}}]});
+  });
+  const dialogue=new LiveDialogue("hi-IN",(text,previous,spokenLanguage,history)=>resolveTurn(
+    previous?{type:"answer",previous,text,spokenLanguage}:{...spokenStart(text),spokenLanguage,history},provider));
+  return {dialogue,requests};
+}
+test("voice keeps the Hindi request until a city is supplied, reads back once and accepts corrections",async()=>{
+  const original="मुझे gym join करना है।";
+  const question="किस शहर में?";
+  const {dialogue,requests}=liveConversation([
+    {question},completeRequest({subject:"gym",facts:{category:"gym",membership:null},area:"Jalgaon"}),
+    turn({area:"Pune"}),
+  ]);
+  assert.equal((await dialogue.reply(original)).speech,question);
+  assert.match((await dialogue.reply("Jalgaon","en-IN")).speech,/Jalgaon.*gym.*सही समझा/);
+  assert.deepEqual(requests[0],{schema:"conversation",language:"hi-IN",history:[],text:original});
+  assert.deepEqual(requests[1].history,[{user:original,question}]);
+  assert.match((await dialogue.reply("Actually Pune")).speech,/Pune.*gym/);
+  assert.equal(requests[2].history,undefined);
+  const {review}=await dialogue.reply("हाँ");
+  assert.equal(review.area,"Pune");
+  assert.equal(review.originalRequest,original);
+  assert.deepEqual(review.allowedActions,["enquiry"]);
+  assert.equal(requests.length,3);
+});
+test("voice keeps a city first, omits small talk and supports a custom enquiry",async()=>{
+  const {dialogue,requests}=liveConversation([
+    {speech:"ज़रूर।"},{question:"क्या चाहिए?"},{question:"कितना बड़ा?"},
+    completeRequest({subject:"custom banner",area:"Mumbai",mandatory:["3 ft"]}),
+  ]);
+  await dialogue.reply("एक मिनट");
+  await dialogue.reply("Mumbai");
+  await dialogue.reply("custom banner");
+  const next=await dialogue.reply("3 ft");
+  assert.match(next.speech,/Mumbai.*custom banner.*3 ft/);
+  assert.deepEqual(requests[3].history.map(pair=>pair.user),["Mumbai","custom banner"]);
+  assert.equal((await dialogue.reply("हाँ")).review.originalRequest,"Mumbai");
+});
+test("voice rejects missing subjects, multiple questions, injected actions and information from Tofu alone",async()=>{
+  const input={...spokenStart("gym"),spokenLanguage:"hi-IN",history:[{user:"prices",question:"In Delhi?"}]};
+  for (const output of [completeRequest({subject:"gym",area:"Delhi"}),completeRequest({area:"gym"}),
+    {question:"Where? When?"},{question:"What is your OTP?"},{question:"Which city?",call:true}]) {
+    await assert.rejects(resolveTurn(input,mockChat(()=>output)));
+  }
+});
 test("room ignores its own speech and duplicate finals while accepting interruptions",()=>{
   const turns=new TurnFilter();
   turns.speaking("किस शहर या इलाके में?");
@@ -228,7 +284,7 @@ test("gym followed by city asks once and keeps the same voice language",async()=
 test("speech cannot smuggle plan actions or become a typed plan",async()=>{
   for (const result of [{speech:"Sure",allowedActions:["call"]},{speech:"OK",...turn()},{speech:"What is your OTP?"}]) {
     await assert.rejects(readCompletion(Response.json({choices:[{finish_reason:"stop",
-      message:{content:JSON.stringify({turn:result})}}]}),true));
+      message:{content:JSON.stringify({turn:result})}}]}),{spokenLanguage:"en-IN"}));
   }
   await assert.rejects(plan(spokenStart("hey"),mockChat(()=>({speech:"hello"}))));
 });
