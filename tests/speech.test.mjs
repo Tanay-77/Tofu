@@ -1,6 +1,6 @@
 import { voiceTurn, voiceReply } from "../src/domain/voice-turn.ts";
 import { LiveDialogue } from "../src/domain/live-dialogue.ts";
-import { replyLanguage, livePrompt } from "../src/domain/live-languages.ts";
+import { replyLanguage, livePrompt, requestedLanguage } from "../src/domain/live-languages.ts";
 import { configured, issueRoom, voiceChecks } from "../src/server/livekit.ts";
 import { TokenVerifier } from "livekit-server-sdk";
 import { plan } from "../src/domain/planning.ts";
@@ -89,6 +89,31 @@ test("strict WAV bounds reject empty, silent, spoofed and overlong recordings", 
 
 const now = new Date("2026-12-26T19:45:00Z");
 const adapter = {provider:"fixture",extract:fixture};
+test("language requests bypass extraction and persist across detected languages",async()=>{
+  const inputs=[];
+  const dialogue=new LiveDialogue("en-IN",(text,old)=>{
+    inputs.push(text);
+    return old ? reply(old,text) : start(text,"मराठी");
+  });
+  const next=await dialogue.reply("Kya hum Hindi mein baat kar sakte hain?","en-IN");
+  assert.match(next.speech,/हाँ, बिल्कुल! हम हिंदी में बात कर सकते हैं। किस/);
+  assert.equal(dialogue.language,"hi-IN");
+  assert.match((await dialogue.reply("Epson L5321 price","en-IN")).speech,/किस शहर/);
+  assert.match((await dialogue.reply("Can we speak in Marathi?","en-IN")).speech,/कोणत्या शहरात/);
+  assert.match((await dialogue.reply("Jalgaon","hi-IN")).speech,/बरोबर/);
+  assert.match((await dialogue.reply("हिंदी में बात करो","hi-IN")).speech,/Jalgaon/);
+  const {review}=await dialogue.reply("हाँ");
+  assert.equal(review.businessLanguage,"मराठी");
+  assert.deepEqual(inputs,["Epson L5321 price","Jalgaon"]);
+});
+test("standalone language switches do not capture a business or summary request",()=>{
+  for(const phrase of ["क्या हम हिंदी में बात कर सकते हैं?","Hindi mein bolo","Can you speak Hindi?", "हिन्दी में बोलिए"])
+    assert.equal(requestedLanguage(phrase),"hi-IN");
+  for(const phrase of ["Find a Hindi tutor","Call the shop in Hindi","Send the summary in Hindi","Hindi classes in Pune"])
+    assert.equal(requestedLanguage(phrase),undefined);
+  assert.equal(requestedLanguage("मराठीत बोला"),"mr-IN");
+  assert.equal(requestedLanguage("தமிழில் பேசுங்கள்"),"ta-IN");
+});
 test("Romanized Hindi identity questions speak back without planning an enquiry",async()=>{
   let updates=0;
   const dialogue=new LiveDialogue("en-IN",async()=>{updates++;throw Error();});

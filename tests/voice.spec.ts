@@ -30,6 +30,11 @@ test("hands-free room denies guests, then reaches review without triggering a ca
   }));
   expect(JSON.parse(response)).toEqual({language:"hi-IN",speech:"आप किस Rob की बात कर रहे हैं?"});
   await expect(page.getByText("आप किस Rob की बात कर रहे हैं?")).toHaveAttribute("lang","hi-IN");
+  const switchReply = await page.evaluate(()=>Reflect.get(window,"adaptiveTurn")({
+    callerIdentity:"agent",payload:JSON.stringify({text:"Kya hum Hindi mein baat kar sakte hain?",language:"en-IN"}),
+  }));
+  expect(JSON.parse(switchReply)).toMatchObject({language:"hi-IN",speech:expect.stringContaining("हाँ, बिल्कुल!")});
+  await expect(page.getByText(/Still listening/)).toHaveCount(0);
   await say("stop");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-mic","stopped");

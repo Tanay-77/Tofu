@@ -61,6 +61,60 @@ const regional = {
 } satisfies Record<string,Copy>;
 
 export type LiveLanguage = Language | keyof typeof regional;
+
+const names = new Map<string, LiveLanguage>([
+  ["english","en-IN"],["अंग्रेजी","en-IN"],["अंग्रेज़ी","en-IN"],["इंग्लिश","en-IN"],
+  ["hindi","hi-IN"],["हिंदी","hi-IN"],["हिन्दी","hi-IN"],
+  ["marathi","mr-IN"],["मराठी","mr-IN"],["मराठीत","mr-IN"],["मराठीमध्ये","mr-IN"],
+  ["bengali","bn-IN"],["bangla","bn-IN"],["বাংলা","bn-IN"],["বাংলায়","bn-IN"],
+  ["gujarati","gu-IN"],["ગુજરાતી","gu-IN"],["ગુજરાતીમાં","gu-IN"],
+  ["kannada","kn-IN"],["ಕನ್ನಡ","kn-IN"],["ಕನ್ನಡದಲ್ಲಿ","kn-IN"],
+  ["malayalam","ml-IN"],["മലയാളം","ml-IN"],["മലയാളത്തിൽ","ml-IN"],
+  ["odia","od-IN"],["oriya","od-IN"],["ଓଡ଼ିଆ","od-IN"],["ଓଡ଼ିଆରେ","od-IN"],
+  ["punjabi","pa-IN"],["ਪੰਜਾਬੀ","pa-IN"],["tamil","ta-IN"],["தமிழ்","ta-IN"],["தமிழில்","ta-IN"],
+  ["telugu","te-IN"],["తెలుగు","te-IN"],["తెలుగులో","te-IN"],
+].map(([name,code])=>[name.normalize("NFC"),code as LiveLanguage]));
+
+// Only whole conversational requests count. A business, summary or product
+// mentioning a language must still go through the enquiry planner.
+export function requestedLanguage(text:string):LiveLanguage|undefined {
+  const tokens = text.normalize("NFC").toLowerCase().replace(/[.,!?।،]+/gu," ").trim().split(/\s+/u);
+  const index = tokens.findIndex(token=>names.has(token));
+  if (index<0) return;
+  const language = names.get(tokens[index]);
+  tokens[index] = "@";
+  const phrase = tokens.join(" ").replace(/^(?:hey )?(?:tofu|टोफू) /u,"")
+    .replace(/^(?:please|plz|कृपया) /u,"").replace(/ (?:please|plz|ना|na)$/u,"");
+  const english = phrase.replace(/^(?:(?:can|could|will|would|do) (?:we|you)|let's|i want to) /u,"")
+    .replace(/^please /u,"");
+  if (phrase==="@" || /^(?:talk|speak|chat|reply|respond|continue|switch)(?: to me)?(?: in| to)? @$/u.test(english))
+    return language;
+
+  const request = phrase.replace(/^(?:kya|क्या) /u,"")
+    .replace(/^(?:hum|ham|aap|tum|हम|आप|तुम|आपण) /u,"")
+    .replace(/^@ (?:me|mein|mai|main|में|मे|madhe|मध्ये|ਵਿੱਚ) /u,"@ ")
+    .replace(/ (?:kya|क्या)$/u,"")
+    .replace(/ (?:hai|hain|ho|है|हैं|हो)$/u,"")
+    .replace(/ (?:sakte|sakti|सकते|सकती)$/u,"");
+  if (/^@ (?:baat|bat|बात|बातें|talk|speak) (?:kar|कर|karo|kare|karein|kijiye|करो|करें|कीजिए)$/u.test(request))
+    return language;
+  if (/^@ (?:bolo|boliye|bol|बोलो|बोलिए|बोल|बोला|बोलूया|बोलू शकतो का|बोलू शकता का|বলুন|બોલો|ಮಾತನಾಡಿ|സംസാരിക്കൂ|କୁହନ୍ତୁ|ਬੋਲੋ|பேசுங்கள்|మాట్లాడండి)$/u.test(request))
+    return language;
+}
+
+export const languageAcknowledgement:Record<LiveLanguage,string> = {
+  "hi-IN":"हाँ, बिल्कुल! हम हिंदी में बात कर सकते हैं।",
+  "mr-IN":"हो, नक्की! आपण मराठीत बोलूया.",
+  "en-IN":"Of course! Let's speak in English.",
+  "bn-IN":"নিশ্চয়ই! বাংলায় কথা বলি।",
+  "gu-IN":"હા, ચોક્કસ! આપણે ગુજરાતીમાં વાત કરીએ.",
+  "kn-IN":"ಖಂಡಿತ! ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡೋಣ.",
+  "ml-IN":"തീർച്ചയായും! മലയാളത്തിൽ സംസാരിക്കാം.",
+  "od-IN":"ନିଶ୍ଚୟ! ଆମେ ଓଡ଼ିଆରେ କଥା ହେବା।",
+  "pa-IN":"ਜੀ ਹਾਂ! ਆਪਾਂ ਪੰਜਾਬੀ ਵਿੱਚ ਗੱਲ ਕਰੀਏ।",
+  "ta-IN":"நிச்சயமாக! தமிழில் பேசலாம்.",
+  "te-IN":"తప్పకుండా! తెలుగులో మాట్లాడుకుందాం.",
+};
 export function replyLanguage(text:string,detected:string|null,previous:LiveLanguage):LiveLanguage {
   if (detected && Object.hasOwn(regional,detected)) return detected as keyof typeof regional;
   // Romanized Hindi/Marathi can arrive labelled English in code-mixed turns.
@@ -76,18 +130,16 @@ export function replyLanguage(text:string,detected:string|null,previous:LiveLang
 
 export function introduction(text:string,language:LiveLanguage) {
   const input = text.toLowerCase().trim().replace(/[.!?।]+$/u,"").trim();
-  if (/^(?:namaste|नमस्ते|नमस्कार|hi|hello|हेलो)$/u.test(input)) {
-    if (language==="mr-IN") return "नमस्कार, मी टोफू. काय विचारायचं आहे?";
-    if (language==="hi-IN") return "नमस्ते, मैं टोफू हूँ। क्या पता करना है?";
+  const hello = /^(?:namaste|नमस्ते|नमस्कार|hi|hello|हेलो|hey tofu)$/u.test(input);
+  const identity = /^(?:who are you|what is your name|what's your name|तू कोण आहेस|तुम्ही कोण आहात|tu kon ahes|tumhi kon ahat)$/u.test(input)
+    || /^(?:(?:aap|tum|tu|tofu|आप|तुम|तू|टोफू) )?(?:kon|kaun|कौन|कोन) (?:ho|hai|hain|हो|है|हैं)$/u.test(input);
+  if (hello || identity) {
+    if (language==="mr-IN") return "मी टोफू आहे. मी किंमत किंवा उपलब्धता विचारू शकते. काय विचारायचं आहे?";
+    if (language==="hi-IN") return "मैं टोफू हूँ। मैं कीमत या उपलब्धता पूछ सकती हूँ। आपको क्या पता करना है?";
     const local = regionalCopy(language);
-    if (local) return local.questions.subject;
-  }
-  if (/^(?:who are you|what is your name|what's your name|hello|hi|hey tofu)$/.test(input))
+    if (local) return "Tofu. "+local.questions.subject;
     return "I'm Tofu. I can check prices and availability. What should I ask about?";
-  if (/^(?:(?:aap|tum|tu|tofu|आप|तुम|तू|टोफू) )?(?:kon|kaun|कौन|कोन) (?:ho|hai|hain|हो|है|हैं)$/.test(input))
-    return "मैं टोफू हूँ। मैं कीमत या उपलब्धता पूछ सकती हूँ। आपको क्या पता करना है?";
-  if (/^(?:तू कोण आहेस|तुम्ही कोण आहात|tu kon ahes|tumhi kon ahat)$/.test(input))
-    return "मी टोफू आहे. मी किंमत किंवा उपलब्धता विचारू शकते. काय विचारायचं आहे?";
+  }
   const person = text.trim().match(/^([\p{L}\p{M}.'-]+)\s+(?:kon|kaun|कौन|कोन)\s+(?:hai|है|हैं)[?.!।]*$/iu);
   if (language==="hi-IN" && person) return "आप किस "+person[1]+" की बात कर रहे हैं?";
 }

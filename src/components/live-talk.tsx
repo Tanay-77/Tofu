@@ -104,7 +104,6 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         if (!previous) original = start;
         return plan;
       });
-      let currentLanguage:LiveLanguage = language;
       const turn = async ({callerIdentity,payload}:{callerIdentity:string;payload:string},adaptive:boolean)=>{
         if (signal.aborted || !room.remoteParticipants.get(callerIdentity)?.isAgent) throw new Error();
         const input = transcript.parse(adaptive ? JSON.parse(payload) : {text:payload,language:null});
@@ -113,12 +112,12 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
           return "";
         }
         latest = input.text;
-        currentLanguage = replyLanguage(latest,input.language,currentLanguage);
-        const spoken = currentLanguage;
+        const detected = replyLanguage(latest,input.language,dialogue.language);
         setHeard(latest);
         setStatus("Thinking…");
         try {
-          const next = await dialogue.reply(latest,spoken);
+          const next = await dialogue.reply(latest,detected);
+          const spoken = dialogue.language;
           if (signal.aborted) return "";
           if ("review" in next && next.review && original) {
             end();
