@@ -9,6 +9,7 @@ from livekit.agents import Agent, AgentServer, AgentSession, StopResponse
 from livekit.plugins import sarvam
 
 server = AgentServer()
+SPEAKER = "simran"
 greetings = {
     "en-IN": "Namaste, I'm Tofu. What can I help you with?",
     "hi-IN": "नमस्ते, मैं टोफू हूँ। क्या पता करना है?",
@@ -34,10 +35,12 @@ class Tofu(Agent):
         self.generation = 0
         self.adaptive = adaptive
         self.detected = None
+        self.greeting_started = False
 
     async def greet(self, language, wait_for_audio):
-        if self.generation:
+        if self.generation or self.greeting_started:
             return
+        self.greeting_started = True
         if wait_for_audio:
             try:
                 ready = await self.participant.perform_rpc(
@@ -86,7 +89,7 @@ class Tofu(Agent):
         if (current == self.generation and self.session.user_state != "speaking"
                 and answer.strip() and len(answer) <= 300):
             if self.adaptive:
-                self.session.tts.update_options(target_language_code=reply["language"])
+                self.session.tts.update_options(target_language_code=reply["language"], speaker=SPEAKER)
             self.session.say(answer, allow_interruptions=True, add_to_chat_ctx=False)
         raise StopResponse()
 
@@ -96,7 +99,7 @@ def make_session(language, adaptive=True):
         stt=sarvam.STTRealtime(model="saaras:v4", language="auto" if adaptive else language,
                                mode="codemix", stream_type="fast"),
         tts=sarvam.TTS(model="bulbul:v3", target_language_code=language,
-                       speaker="simran", speech_sample_rate=22050),
+                       speaker=SPEAKER, speech_sample_rate=22050),
         turn_handling={"turn_detection": "stt", "interruption": {
             "enabled": True, "resume_false_interruption": False,
         }},

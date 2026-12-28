@@ -20,6 +20,7 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
     async def test_greet_after_browser_audio(self):
         self.remote.perform_rpc.return_value = "ready"
         await self.assistant.greet("hi-IN", True)
+        await self.assistant.greet("hi-IN", True)
         self.assertEqual(self.remote.perform_rpc.await_args.kwargs["method"], "tofu.ready")
         self.voice.say.assert_called_once_with(greetings["hi-IN"], allow_interruptions=True, add_to_chat_ctx=False)
 
@@ -78,7 +79,7 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         request = self.remote.perform_rpc.call_args.kwargs
         self.assertEqual(request["method"], "tofu.turn.v2")
         self.assertEqual(json.loads(request["payload"]), {"language":"od-IN","text":"Pune"})
-        self.voice.tts.update_options.assert_called_once_with(target_language_code="od-IN")
+        self.voice.tts.update_options.assert_called_once_with(target_language_code="od-IN", speaker="simran")
         self.voice.say.assert_called_once()
 
     async def test_unknown_speech_target_is_rejected(self):
@@ -93,7 +94,8 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         for language in greetings:
             session = make_session(language)
             for target in languages:
-                session.tts.update_options(target_language_code=target)
+                session.tts.update_options(target_language_code=target, speaker="simran")
+                self.assertEqual(session.tts._opts.speaker, "simran")
         with self.assertRaises(ValueError):
             settings(json.dumps({"language":"hi-IN", "identity":"someone-else"}))
 
