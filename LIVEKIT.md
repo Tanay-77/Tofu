@@ -48,6 +48,8 @@ Deploy the website and run `lk agent deploy` from the agent directory. Keep the 
 
 ### Check the opening conversation
 
+Only the application's readback of a validated plan enables **Review enquiry**. Say “हाँ” or tap the button while it is visible. Both paths close the room and open review without dialing. A yes given earlier helps complete the enquiry and cannot approve it. If the model starts confirming an enquiry during collection, the server can request facts only within the same 20-second deadline. Delivery times and availability are requests to check with a business.
+
 Start a fresh session. Say “मुझे gym join करना है।” Expect one question asking where. Answer “Jalgaon” and check that the readback mentions both the gym and Jalgaon. Try a second session with “I need a custom banner in Pune” and supply dimensions if asked. Saying yes should open review. End the test without approving a call.
 
 Try answering the city question once with “Jalgaon”. Tofu should advance to the next missing detail or read back the plan. A duplicate transcript within 1.5 seconds or an exact echo of the last spoken prompt is ignored. If the same prompt would recur, Tofu gives one recovery cue and keeps listening for new information. Check that correcting the city changes the readback before saying yes.

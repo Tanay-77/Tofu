@@ -50,6 +50,15 @@ export class LiveDialogue {
   private problem?:PlanningUnavailable;
   private pending = false;
   private finished = false;
+  private readBack?:Enquiry;
+  get canReview() {
+    return !!this.readBack && this.readBack===this.plan && !this.pending && !this.finished && !this.correcting && !this.retry;
+  }
+  takeReview() {
+    if (!this.canReview) return;
+    this.finished=true;
+    return this.readBack;
+  }
   private lastPrompt = "";
   private stalled = false;
 
@@ -85,8 +94,13 @@ export class LiveDialogue {
   }
 
   async reply(text:string,detected:LiveLanguage=this.current):Promise<Reply> {
+    if (this.pending || this.finished || !text.trim() || text.length>500) throw new Error("Invalid turn");
+    if (voiceReply(text)==="yes") {
+      const review=this.takeReview();
+      if (review) return {review};
+    }
+    this.readBack=undefined;
     const next=await this.advance(text,detected);
-    if ("review" in next) return next;
     const key=phraseKey(next.speech);
     if (this.lastPrompt && key===this.lastPrompt && !requestedLanguage(text)) {
       // A second identical prompt means the turn did not advance. Never
@@ -104,11 +118,12 @@ export class LiveDialogue {
     }
     this.lastPrompt=key;
     this.stalled=false;
+    if (this.plan && !this.plan.missingFields.length && !next.retry &&
+        next.text.endsWith(livePrompt(this.plan,this.current).text)) this.readBack=this.plan;
     return next;
   }
 
-  private async advance(text:string,detected:LiveLanguage):Promise<Reply> {
-    if (this.finished || this.pending || !text.trim() || text.length>500) throw new Error("Invalid turn");
+  private async advance(text:string,detected:LiveLanguage):Promise<Exclude<Reply,{review:Enquiry}>> {
     this.pending = true;
     try {
       const requested = requestedLanguage(text);
@@ -129,10 +144,6 @@ export class LiveDialogue {
       if (greeting) return this.converse(greeting,language);
       const kind = voiceReply(text);
       const complete = this.plan && !this.plan.missingFields.length;
-      if (kind==="yes" && this.plan && complete && !this.correcting && !this.retry) {
-        this.finished = true;
-        return {review:this.plan};
-      }
       if (kind==="no" && complete) this.correcting = true;
       // Until the readback, even a yes or no can be an answer to a question.
       if (kind==="answer" || this.history.length) {

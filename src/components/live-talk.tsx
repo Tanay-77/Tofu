@@ -33,6 +33,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
   const [level,setLevel] = useState(0);
   const [output,setOutput] = useState(0);
   const [unlock,setUnlock] = useState<(()=>void)|null>(null);
+  const [openReview,setOpenReview] = useState<(()=>void)|null>(null);
   const speaking = output>0 && !unlock;
   function end() {
     active.current?.abort();
@@ -40,6 +41,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
     setStatus("");
     setOutput(0);
     setUnlock(null);
+    setOpenReview(null);
   }
   useEffect(()=>{
     function hidden() { if (document.hidden) end(); }
@@ -119,6 +121,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
           return "";
         }
         if (!turns.accept(input.text)) return "";
+        setOpenReview(null);
         latest = input.text;
         const detected = replyLanguage(latest,input.language,dialogue.language);
         setHeard(latest);
@@ -133,6 +136,14 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
             return "";
           }
           if (!("speech" in next)) throw new Error();
+          if (dialogue.canReview && original) setOpenReview(()=>()=>{
+            if (signal.aborted || !original) return;
+            const review=dialogue.takeReview();
+            if (review) {
+              end();
+              onReview(original,review);
+            }
+          });
           setRetry(next.retry ? next.hint ?? "Still listening. You can also end and open the saved draft." : "");
           if (next.retry) preserve();
           setCaptionLanguage(spoken);
@@ -237,8 +248,9 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         </div>
         {unlock && <Button className="primary" onClick={unlock}>Enable speaker</Button>}
         {retry && <p role="alert" className="text-sm text-muted">{retry}</p>}
+        {openReview && <Button className="primary" onClick={openReview}>Review enquiry</Button>}
         <Button className="voice-end" onClick={end}><Square fill="currentColor" size={14}/> End conversation</Button>
-        <p className="text-sm text-muted">5 min max · Yes opens review only</p>
+        <p className="text-sm text-muted">{openReview ? "Say yes or tap to review. No call yet." : "5 min max"}</p>
       </div>
     </Dialog>}
   </div>;

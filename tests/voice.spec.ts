@@ -52,13 +52,16 @@ test("hands-free room denies guests, then reaches review without triggering a ca
   await expect(page.locator("body")).toHaveAttribute("data-mic","running");
   await page.route("**/api/plan",route=>route.fulfill({status:502}),{times:1});
   expect(await say("Find a printer")).toContain("say it again");
+  const reviewButton=page.getByRole("button",{name:"Review enquiry",exact:true});
+  await expect(reviewButton).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-mic","running");
   const request="I want to buy an Epson printer L5321 in Jalgaon.";
   expect(await say(request)).toContain("Epson L5321 in Jalgaon");
+  await expect(reviewButton).toBeVisible();
   expect(await say("Actually in Pune")).toContain("Pune");
   const review=page.waitForRequest("**/api/review");
-  await say("yes");
+  await say("हाँ।");
   expect((await review).postDataJSON().brief).toMatchObject({area:"Pune",originalRequest:request});
   await expect(page.locator("body")).toHaveAttribute("data-mic","stopped");
   await expect(page.locator("body")).toHaveAttribute("data-room","closed");

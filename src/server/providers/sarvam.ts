@@ -6,8 +6,8 @@ import { PlanningUnavailable } from "../../domain/planning-error.ts";
 export function sarvam(key: string, send:typeof fetch=fetch): Planner {
   return {
     provider: "sarvam",
-    async extract(text, field, context) {
-      const signal = AbortSignal.timeout(20000);
+    async extract(text, field, context, deadline) {
+      const signal = deadline ?? AbortSignal.timeout(20000);
       const request = (jsonOnly:boolean) => send("https://api.sarvam.ai/v2/chat/completions", {
         method:"POST", cache:"no-store", redirect:"error", signal,
         headers:{ "Content-Type":"application/json", "api-subscription-key":key },

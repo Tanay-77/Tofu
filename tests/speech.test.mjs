@@ -117,6 +117,54 @@ function liveConversation(outputs) {
     previous?{type:"answer",previous,text,spokenLanguage}:{...spokenStart(text),spokenLanguage,history},provider));
   return {dialogue,requests};
 }
+test("a generated delivery promise or premature confirmation is replaced by a validated readback",async()=>{
+  const request="जलगांव में Ipson L532 printer की डिलीवरी कल सुबह 10 बजे तक चाहिए";
+  for(const badReply of [
+    {speech:"ठीक है, जलगांव में Ipson L532 की डिलीवरी कल सुबह 10:00 बजे तक हो जाएगी।"},
+    {question:"क्या मैंने सही समझा?"},
+  ]) {
+    const {dialogue,requests}=liveConversation([badReply,completeRequest({
+      subject:"printer",area:"जलगांव",facts:{category:"product",model:"Ipson L532"},
+      mandatory:["डिलीवरी"],day:"tomorrow",time:{relation:"before",from:null,until:"10:00"},
+    })]);
+    const prompt=await dialogue.reply(request);
+    assert.match(prompt.speech,/जलगांव.*Ipson L532.*10:00.*डिलीवरी.*सही समझा/);
+    assert.doesNotMatch(prompt.speech,/हो जाएगी/);
+    assert.equal(dialogue.canReview,true);
+    assert.deepEqual(requests.map(r=>r.schema),["conversation","readback"]);
+    const next=await dialogue.reply("हाँ।");
+    assert.equal(next.review.facts.model,"Ipson L532");
+    assert.equal(requests.length,2);
+    assert.equal(dialogue.takeReview(),undefined);
+  }
+});
+test("yes before a validated readback can only collect facts, never open review",async()=>{
+  const {dialogue,requests}=liveConversation([
+    {question:"क्या सुबह का समय चाहिए?"},completeRequest({subject:"dentist",area:"Pune"}),
+  ]);
+  await dialogue.reply("Pune में dentist");
+  assert.equal(dialogue.takeReview(),undefined);
+  const prompt=await dialogue.reply("हाँ।");
+  assert.equal(requests.at(-1).schema,"readback");
+  assert.match(prompt.speech,/Pune.*dentist.*सही समझा/);
+  assert.equal(prompt.review,undefined);
+  assert.equal(dialogue.takeReview().area,"Pune");
+  assert.equal(dialogue.takeReview(),undefined);
+});
+test("invalid readback and failed correction never enable review",async()=>{
+  const {dialogue}=liveConversation([
+    {question:"किस शहर में?"},{speech:"Delivery confirmed."},
+    completeRequest({area:"Pune",subject:"printer"}),{allowedActions:["call"]},
+  ]);
+  await dialogue.reply("printer");
+  assert.equal((await dialogue.reply("हाँ")).retry,true);
+  assert.equal(dialogue.takeReview(),undefined);
+  await dialogue.reply("Pune");
+  assert.equal(dialogue.canReview,true);
+  assert.equal((await dialogue.reply("Actually Mumbai")).retry,true);
+  assert.equal(dialogue.takeReview(),undefined);
+  assert.equal((await dialogue.reply("हाँ")).review,undefined);
+});
 test("voice keeps the Hindi request until a city is supplied, reads back once and accepts corrections",async()=>{
   const original="मुझे gym join करना है।";
   const question="किस शहर में?";

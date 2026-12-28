@@ -1,15 +1,17 @@
 import { briefSchema, commandSchema, conversationSchema, enquirySchema, extractionSchema, prompts,
   collectionSchema, type FollowUp, type VoiceHistory, spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
 import { productPhrasing } from "./product-mentions.ts";
+import { voiceReply } from "./voice-turn.ts";
 
 export type PlanningContext = {
   spokenLanguage?:string;
   history?:VoiceHistory;
+  readback?:boolean;
   previous?:Pick<Brief,"subject"|"facts"|"intent"|"date"|"timeWindow"|"mandatory"|"preferences"|"clarification"> & {areaKnown:boolean};
 };
 export interface Planner {
   provider: "fixture" | "sarvam";
-  extract(text: string, field?: string, context?:PlanningContext): Promise<unknown> | unknown;
+  extract(text: string, field?: string, context?:PlanningContext, deadline?:AbortSignal): Promise<unknown> | unknown;
 }
 
 function localDate(day: Extraction["day"], timeZone: string, now: Date) {
@@ -113,6 +115,15 @@ function alreadyAnswered(question:string,updated:Enquiry) {
   return updated.facts.category==="product" && !!updated.facts.model && /which (?:product )?model|कौन सा मॉडल|कोणतं मॉडेल/iu.test(question);
 }
 
+// The model can ask for a missing fact. Only the application can read back
+// an enquiry for confirmation. Never treat a chat message as a call result.
+function needsReadback(reply:SpokenReply|FollowUp,history:VoiceHistory) {
+  if ("speech" in reply && history.length) return true;
+  const line="speech" in reply ? reply.speech : reply.question;
+  return /(?:सही समझ|सही है|ठीक है|आगे बढ़|कर दूँ|करूं|हो जाए|हो गयी|हो गई|मिल जाए|बरोबर|पुढे जाऊ|sahi hai|theek hai|ho jayeg|\b(?:shall I|should I|is that|is this|do you want me to|correct|proceed|confirmed|will be delivered|booked)\b)/iu.test(line)
+    || ("speech" in reply && /[?？\d]|delivery|डिलीवरी|डिलिव्हरी/iu.test(line));
+}
+
 export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()):Promise<Enquiry|SpokenReply|FollowUp> {
   const cmd = commandSchema.parse(input);
   if (cmd.type === "edit") return review(cmd.brief, "manual");
@@ -122,22 +133,33 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   if (cmd.type==="start" && cmd.history) {
     if (!cmd.spokenLanguage || adapter.provider!=="sarvam") throw new Error("Invalid conversation");
     context.history=cmd.history;
+    if (cmd.history.length && voiceReply(cmd.text)==="yes") context.readback=true;
   }
   if (old) {
     const {subject,facts,intent,date,timeWindow,mandatory,preferences,clarification}=old;
     context.previous={subject,facts,intent,date,timeWindow,mandatory,preferences,clarification,areaKnown:!!old.area};
   }
-  let result = await adapter.extract(cmd.text,field,context);
+  const deadline=context.history ? AbortSignal.timeout(20000) : undefined;
+  let result = await adapter.extract(cmd.text,field,context,deadline);
   const evidence=[...(context.history ?? []).map(pair=>pair.user),cmd.text];
   if (context.history) {
-    const collected=collectionSchema.parse({turn:result}).turn;
-    if ("question" in collected || "speech" in collected) return collected;
-    result={...collected,clarification:null,removeMandatory:[],removePreferences:[]};
+    if (!context.readback) {
+      const collected=collectionSchema.parse({turn:result}).turn;
+      if ("question" in collected || "speech" in collected) {
+        if (!needsReadback(collected,context.history)) return collected;
+        // Discard the generated wording. Extract from the user's turns only.
+        result=await adapter.extract(cmd.text,field,{...context,readback:true},deadline);
+      }
+    }
+    result={...extractionSchema.parse(result),clarification:null,removeMandatory:[],removePreferences:[]};
   }
   const supportedSpan=(value:string,model=false)=>evidence.some(text=>mentioned(text,value,model));
   const literal=(value:string)=>evidence.some(text=>text.includes(value));
-  if (cmd.spokenLanguage && adapter.provider==="sarvam" && result && typeof result==="object" && "speech" in result)
-    return spokenReplySchema.parse(result);
+  if (cmd.spokenLanguage && adapter.provider==="sarvam" && result && typeof result==="object" && "speech" in result) {
+    const reply=spokenReplySchema.parse(result);
+    if (old && needsReadback(reply,[])) throw new Error("Expected a plan update");
+    return reply;
+  }
   const change = adapter.provider==="fixture" ?
     {...extractionSchema.parse(result),clarification:null,removeMandatory:[],removePreferences:[]} :
     conversationSchema.parse(result);
