@@ -15,6 +15,9 @@ const reasons = {
 };
 const reason = z.enum(["configuration","migration","database","connection","login"]);
 const statusSchema = z.strictObject({
+  voice:z.strictObject({
+    production:z.boolean(),enabled:z.boolean(),url:z.boolean(),key:z.boolean(),secret:z.boolean(),
+  }).optional(),
   phone:z.string().regex(/^•••• \d{4}$/).nullable(), provider:z.boolean(), switches:z.boolean(),
   unused:z.boolean().nullable(), remaining:z.int().min(0).max(10).optional(), expires:z.number().nullable(),
 });
@@ -26,6 +29,14 @@ export function TestCallSetup({ pilot }: {pilot:boolean}) {
   const [failure,setFailure] = useState("");
   const [status,setStatus] = useState<z.infer<typeof statusSchema> | null>(null);
   const daily = status?.remaining !== undefined;
+  const voice = status?.voice;
+  const missing = voice && [
+    !voice.production && "Use a production deployment with CI disabled.",
+    !voice.enabled && "Set TOFU_VOICE_AGENT to livekit.",
+    !voice.url && "Set LIVEKIT_URL to the project URL starting with wss:// and ending in .livekit.cloud.",
+    !voice.key && "Add LIVEKIT_API_KEY.",
+    !voice.secret && "Add LIVEKIT_API_SECRET.",
+  ].filter(Boolean);
   async function send(type:"status"|"consent"|"withdraw"|"logout"|"login",code?:string) {
     setBusy(true);
     setFailure("");
@@ -77,6 +88,9 @@ export function TestCallSetup({ pilot }: {pilot:boolean}) {
             <Button className="primary" type="submit">Sign in</Button>
           </form> : <>
             <ul className="space-y-2">
+              {missing && <li className="wrap-anywhere">Two-way voice · {missing.length ?
+                <>{missing.join(" ")} Redeploy Production after saving.</> :
+                "LiveKit settings present. Connection untested."}</li>}
               <li>Test phone · {status.phone ?? "Check international format"}</li>
               <li>Bolna settings · {status.provider ? "Format checked" : "Check key, agent and phone"}</li>
               <li>Live switches and limit · {status.switches ? "Enabled" : "Check server settings"}</li>

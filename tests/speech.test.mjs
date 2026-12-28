@@ -1,6 +1,6 @@
 import { voiceTurn, voiceReply } from "../src/domain/voice-turn.ts";
 import { LiveDialogue } from "../src/domain/live-dialogue.ts";
-import { configured, issueRoom } from "../src/server/livekit.ts";
+import { configured, issueRoom, voiceChecks } from "../src/server/livekit.ts";
 import { TokenVerifier } from "livekit-server-sdk";
 import { plan } from "../src/domain/planning.ts";
 import { fixture } from "../src/domain/fixture-planner.ts";
@@ -91,6 +91,9 @@ const adapter = {provider:"fixture",extract:fixture};
 test("cloud rooms are private, short lived and scoped to the microphone",async()=>{
   const settings={NODE_ENV:"production",TOFU_VOICE_AGENT:"livekit",LIVEKIT_URL:"wss://offline.livekit.cloud",
     LIVEKIT_API_KEY:"offline",LIVEKIT_API_SECRET:"offline".repeat(6)};
+  assert.deepEqual(voiceChecks(settings),{production:true,enabled:true,url:true,key:true,secret:true});
+  assert.deepEqual(voiceChecks({...settings,LIVEKIT_API_KEY:" ",LIVEKIT_URL:"https://invalid"}),
+    {production:true,enabled:true,url:false,key:false,secret:true});
   for (const override of [{LIVEKIT_API_SECRET:""},{CI:"true"},{VERCEL_ENV:"preview"},{NODE_ENV:"development"},
     {LIVEKIT_URL:"wss://offline.livekit.cloud.invalid"},{TOFU_VOICE_AGENT:"off"}])
     assert.equal(configured({...settings,...override}),false);

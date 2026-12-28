@@ -4,6 +4,7 @@ import { z } from "zod";
 import { readBounded } from "@/domain/speech";
 import { denied, privateHeaders } from "@/server/call-access";
 import { setup, setupEnabled, sessionSeconds } from "@/server/test-setup";
+import { voiceChecks } from "@/server/livekit";
 
 const command = z.discriminatedUnion("type", [
   z.strictObject({type:z.literal("login"), code:z.string().trim().max(64)}),
@@ -36,7 +37,8 @@ export async function POST(request: NextRequest) {
       if (!cookie) return denied();
       status = setup.update(process.env,cookie,now,cmd.type === "login" ? "status" : cmd.type);
     }
-    const response = NextResponse.json(status,{headers:privateHeaders});
+    const response = NextResponse.json(status ? {...status,voice:voiceChecks(process.env)} : status,
+      {headers:privateHeaders});
     if (cmd.type === "login" || cmd.type === "logout") {
       response.cookies.set(name,cmd.type === "login" ? cookie : "",{
         httpOnly:true, secure:true, sameSite:"strict", path:"/", maxAge:cmd.type === "login" ? sessionSeconds : 0,

@@ -6,11 +6,19 @@ function roomUrl(env:NodeJS.ProcessEnv) {
   return env.LIVEKIT_URL?.trim().replace(/\/$/,"") ?? "";
 }
 
+export function voiceChecks(env: NodeJS.ProcessEnv) {
+  return {
+    production: env.NODE_ENV === "production" && !env.CI &&
+      (!env.VERCEL_ENV || env.VERCEL_ENV === "production"),
+    enabled: env.TOFU_VOICE_AGENT?.trim() === "livekit",
+    url: /^wss:\/\/[a-z0-9-]+\.livekit\.cloud$/i.test(roomUrl(env)),
+    key: !!env.LIVEKIT_API_KEY?.trim(),
+    secret: !!env.LIVEKIT_API_SECRET?.trim(),
+  };
+}
+
 export function configured(env: NodeJS.ProcessEnv) {
-  return env.TOFU_VOICE_AGENT?.trim() === "livekit" && env.NODE_ENV === "production" &&
-    !env.CI && (!env.VERCEL_ENV || env.VERCEL_ENV === "production") &&
-    /^wss:\/\/[a-z0-9-]+\.livekit\.cloud$/i.test(roomUrl(env)) &&
-    !!env.LIVEKIT_API_KEY?.trim() && !!env.LIVEKIT_API_SECRET?.trim();
+  return Object.values(voiceChecks(env)).every(Boolean);
 }
 
 export async function issueRoom(env:NodeJS.ProcessEnv, language:Language, signedIn:boolean) {

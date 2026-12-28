@@ -62,7 +62,7 @@ export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:bo
         {realtime ? <LiveTalk language={spoken} businessLanguage={language} external={external}
           onReview={(start,plan)=>onPlan(start,{language:spoken,readAloud:false},plan)}
           saveDraft={text=>{setDraft(text);setSample("");setTranscript("live");}} /> :
-          <p role="status">Two-way voice is unavailable. You can type or dictate a draft.</p>}
+          <p role="status">Two-way voice is unavailable. Operators can check LiveKit in Setup.</p>}
         <div className="voice-options">
           <Button aria-label="Language settings" aria-haspopup="dialog" onClick={()=>setSettings(true)}>
             <Globe2 size={17}/>{languages[spoken]}<ChevronDown size={15}/>
