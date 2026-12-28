@@ -22,6 +22,8 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 
 ## 3 · Enquiry planning
 
+- [x] Use one contextual Sarvam planner across business categories. Verify custom clarification, partial answers, corrections and enquiry-only review with offline model responses.
+
 - [x] Validate enquiry-only plans and corrections with Zod, default to deterministic fixtures and document optional server-side Sarvam chat.
 - [x] Review local dates, clarify missing details one at a time and allow manual editing after invalid output.
 - [x] Verify mixed languages, conflicts, untrusted data and failure handling with synthetic responses and desktop and mobile journeys.

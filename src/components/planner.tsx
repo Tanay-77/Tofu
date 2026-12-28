@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { briefSchema, commandSchema, enquirySchema, prompts, type Brief, type Enquiry } from "@/domain/enquiry";
 import { fixture } from "@/domain/fixture-planner";
+import { PlanningUnavailable } from "@/domain/planning-error";
 import type { VoiceSession } from "@/domain/voice-turn";
 import { VoiceConversation } from "./voice-conversation";
 import { ContactReview } from "./contact-review";
@@ -14,7 +15,8 @@ export async function submit(command: Command, signal?:AbortSignal) {
   const response = await fetch("/api/plan", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(command), signal,
-  });
+  }).catch(()=>{throw new PlanningUnavailable();});
+  if (response.status===503 || response.status===504) throw new PlanningUnavailable();
   if (!response.ok) throw new Error();
   return enquirySchema.parse(await response.json());
 }
@@ -149,7 +151,7 @@ export function Planner({ start, reset, browserDemo, session, confirmed }: { con
           e.preventDefault();
           void run({ type: "answer", previous: plan, text: answer });
         }}>
-          <label aria-live="polite">{prompts[plan.missingFields[0]] ?? "Anything to change?"}
+          <label aria-live="polite">{plan.clarification ?? prompts[plan.missingFields[0]] ?? "Anything to change?"}
             <input maxLength={500} disabled={busy} value={answer} onChange={e => setAnswer(e.target.value)} />
           </label>
           <Button className="primary" type="submit" disabled={busy || !answer.trim()}>Update plan</Button>
@@ -157,7 +159,7 @@ export function Planner({ start, reset, browserDemo, session, confirmed }: { con
         {editing && answer && <p>Last answer · {answer}</p>}
       </section>
       {editing ? <Editor start={start} plan={plan} save={run} busy={busy} /> : plan && <section className="panel">
-        <p className="eyebrow">Plan · {plan.provider === "fixture" ? "Demo rules" : plan.provider === "manual" ? "Edited by you" : "Sarvam"}</p>
+        <p className="eyebrow">Plan · {{fixture:"Demo rules",manual:"Edited by you",sarvam:"Sarvam"}[plan.provider]}</p>
         <h2>{intents[plan.intent]} · {plan.subject ?? "Service to confirm"}</h2>
         <p>{plan.area ?? "Area to confirm"} · Up to {plan.maximumContacts} places</p>
         <p>{plan.date} {time && [time.relation, time.from, time.relation === "between" && "and", time.until].filter(Boolean).join(" ")} · {plan.timezone}</p>

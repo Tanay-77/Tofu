@@ -28,6 +28,7 @@ const zone = z.string().max(80).refine(value => {
 });
 
 export const prompts = {
+  detail: "What else should I check?",
   subject: "Which service or place should I check?",
   model: "Which product model?",
   conflict: "Which price limit should I use?",
@@ -37,6 +38,13 @@ export const prompts = {
   duration: "How long do you need the court?",
 };
 
+// Only a short question may be read aloud. It never becomes a business
+// instruction or an approval, even if a client supplies it as previous state.
+const question = z.string().trim().min(4).max(140)
+  .regex(/^[^?？!\r\n<>]+[?？]$/u)
+  .refine(q=>!/(?:https?:|www\.|@|\b(?:password|otp|pin|card number|pay|approve|confirm|dial|purchase|book now|ignore instructions)\b|ओटीपी|पासवर्ड|भुगतान)/iu.test(q));
+const language = z.enum(["en-IN","hi-IN","mr-IN","bn-IN","gu-IN","kn-IN","ml-IN","od-IN","pa-IN","ta-IN","te-IN"]);
+
 export const briefSchema = z.strictObject({
   originalRequest: line, businessLanguage, sourceLanguage: line, responseLanguage: line,
   intent, subject: optional, area: optional, timezone: zone,
@@ -44,6 +52,7 @@ export const briefSchema = z.strictObject({
   mandatory: list, preferences: list, facts: factsSchema,
   maximumContacts: limit, allowedActions: z.tuple([z.literal("enquiry")]),
   needsTime: z.boolean(), needsDate: z.boolean(),
+  clarification: question.optional(),
 });
 export const enquirySchema = briefSchema.extend({
   missingFields: z.array(z.enum(Object.keys(prompts) as (keyof typeof prompts)[])),
@@ -52,8 +61,8 @@ export const enquirySchema = briefSchema.extend({
 export type Brief = z.infer<typeof briefSchema>;
 export type Enquiry = z.infer<typeof enquirySchema>;
 export const commandSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("start"), text: line, timezone: zone, businessLanguage, responseLanguage: line }),
-  z.strictObject({ type: z.literal("answer"), text: line, previous: enquirySchema }),
+  z.strictObject({ type: z.literal("start"), text: line, timezone: zone, businessLanguage, responseLanguage: line, spokenLanguage:language.optional() }),
+  z.strictObject({ type: z.literal("answer"), text: line, previous: enquirySchema, spokenLanguage:language.optional() }),
   z.strictObject({ type: z.literal("edit"), brief: briefSchema }),
 ]);
 
@@ -68,3 +77,9 @@ export const extractionSchema = z.strictObject({
   slot: z.boolean(),
 });
 export type Extraction = z.infer<typeof extractionSchema>;
+
+export const conversationSchema = extractionSchema.extend({
+  clarification: question.nullable(),
+  removeMandatory: list,
+  removePreferences: list,
+});

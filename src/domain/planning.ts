@@ -1,10 +1,14 @@
-import { briefSchema, commandSchema, enquirySchema, extractionSchema, prompts,
+import { briefSchema, commandSchema, conversationSchema, enquirySchema, extractionSchema, prompts,
   type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
 import { productPhrasing } from "./product-mentions.ts";
 
+export type PlanningContext = {
+  spokenLanguage?:string;
+  previous?:Pick<Brief,"subject"|"facts"|"intent"|"date"|"timeWindow"|"mandatory"|"preferences"|"clarification"> & {areaKnown:boolean};
+};
 export interface Planner {
   provider: "fixture" | "sarvam";
-  extract(text: string, field?: string): Promise<unknown> | unknown;
+  extract(text: string, field?: string, context?:PlanningContext): Promise<unknown> | unknown;
 }
 
 function localDate(day: Extraction["day"], timeZone: string, now: Date) {
@@ -40,6 +44,7 @@ export function review(brief: Brief, provider: Enquiry["provider"]): Enquiry {
   if ((b.needsTime || b.facts.category === "court") && !b.timeWindow) missingFields.push("time");
   if (!b.area) missingFields.push("area");
   if (b.facts.category === "court" && !b.facts.duration) missingFields.push("duration");
+  if (b.clarification) missingFields.push("detail");
   const questions = {
     product: ["Is the exact model in stock?", "What is the total price including GST?"],
     court: ["Is the court free for the requested time?", "What is the full court fee?"],
@@ -79,22 +84,39 @@ export async function plan(input: unknown, adapter: Planner, now = new Date()): 
   if (cmd.type === "edit") return review(cmd.brief, "manual");
   const old = cmd.type === "answer" ? cmd.previous : undefined;
   const field = old?.missingFields[0];
-  const change = extractionSchema.parse(await adapter.extract(cmd.text, field));
-  if (change.subject && !mentioned(cmd.text,change.subject)) throw new Error("Missing subject evidence");
+  const context:PlanningContext = {spokenLanguage:cmd.spokenLanguage};
+  if (old) {
+    const {subject,facts,intent,date,timeWindow,mandatory,preferences,clarification}=old;
+    context.previous={subject,facts,intent,date,timeWindow,mandatory,preferences,clarification,areaKnown:!!old.area};
+  }
+  const result = await adapter.extract(cmd.text,field,context);
+  const change = adapter.provider==="fixture" ?
+    {...extractionSchema.parse(result),clarification:null,removeMandatory:[],removePreferences:[]} :
+    conversationSchema.parse(result);
+  if (change.subject && change.subject!==old?.subject && !mentioned(cmd.text,change.subject))
+    throw new Error("Missing subject evidence");
   for (const [key,value] of Object.entries(change.facts ?? {})) {
     if (key === "category" || !value) continue;
+    if (old && old.facts.category===change.facts?.category &&
+        Object.entries(old.facts).some(([name,entry])=>name===key && entry===value)) continue;
     const supported = key === "model" || key === "service"
       ? mentioned(cmd.text,value,key === "model") : cmd.text.includes(value);
     if (!supported) throw new Error("Missing fact evidence");
   }
-  for (const span of [change.area, ...change.mandatory, ...change.preferences]) {
-    if (span && !cmd.text.includes(span)) throw new Error("Missing evidence");
-  }
+  if (change.area && change.area!==old?.area && !cmd.text.includes(change.area))
+    throw new Error("Missing area evidence");
+  for (const key of ["mandatory","preferences"] as const)
+    if (change[key].some(span=>!cmd.text.includes(span) && !old?.[key].includes(span)))
+      throw new Error("Missing evidence");
   const timezone = cmd.type === "start" ? cmd.timezone : cmd.previous.timezone;
-  const replacePrice = (field === "conflict" || /actually|instead|change/i.test(cmd.text))
+  const replacePrice = adapter.provider==="fixture" && (field === "conflict" || /actually|instead|change/i.test(cmd.text))
     && change.mandatory.some(s => /^(under|over|above|below|at most|at least)/i.test(s));
-  const kept = (old?.mandatory ?? []).filter(s => !replacePrice || !/^(under|over|above|below|at most|at least)/i.test(s));
-  return review({
+  if (change.removeMandatory.some(s=>!old?.mandatory.includes(s)) ||
+      change.removePreferences.some(s=>!old?.preferences.includes(s))) throw new Error("Unknown correction");
+  const kept = (old?.mandatory ?? []).filter(s => !change.removeMandatory.includes(s) &&
+    (!replacePrice || !/^(under|over|above|below|at most|at least)/i.test(s)));
+  const preferred = (old?.preferences ?? []).filter(s=>!change.removePreferences.includes(s));
+  const updated = review({
     originalRequest: old?.originalRequest ?? cmd.text, sourceLanguage: old?.sourceLanguage ?? change.sourceLanguage,
     businessLanguage: cmd.type === "start" ? cmd.businessLanguage : cmd.previous.businessLanguage,
     responseLanguage: change.responseLanguage ?? (cmd.type === "start" ? cmd.responseLanguage : cmd.previous.responseLanguage),
@@ -106,11 +128,15 @@ export async function plan(input: unknown, adapter: Planner, now = new Date()): 
     needsTime: !!(change.slot || change.time || old?.needsTime),
     needsDate: !!(change.slot || change.day || old?.needsDate),
     mandatory: [...new Set([...kept, ...change.mandatory])],
-    preferences: [...new Set([...(old?.preferences ?? []), ...change.preferences])],
+    preferences: [...new Set([...preferred, ...change.preferences])],
     maximumContacts: change.maximumContacts ?? old?.maximumContacts ?? 3, allowedActions: ["enquiry"],
   }, adapter.provider);
+  // Ask required questions first. The next turn can reassess any additional
+  // ambiguity after that answer, without speaking two questions at once.
+  if (updated.missingFields.length || !change.clarification) return updated;
+  return enquirySchema.parse({...updated,clarification:change.clarification,missingFields:["detail"]});
 }
 
 export function nextQuestion(plan: Enquiry) {
-  return prompts[plan.missingFields[0]];
+  return plan.clarification ?? prompts[plan.missingFields[0]];
 }

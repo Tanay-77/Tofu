@@ -9,6 +9,7 @@ const adapter: Planner = { provider: "fixture", extract: fixture };
 const start = (text: string, timezone = "Asia/Kolkata", provider = adapter) =>
   plan({ type: "start", text, timezone, responseLanguage: "Marathi" }, provider, now);
 const answer = (previous: Enquiry, text: string) => plan({ type: "answer", previous, text }, adapter, now);
+const chatFacts=(text:string)=>({...fixture(text),clarification:null,removeMandatory:[],removePreferences:[]});
 const request = "Kal subah slot hai kya, check kar do.";
 
 test("Hinglish asks one question and keeps languages separate", async () => {
@@ -70,11 +71,11 @@ test("reject a missing provider field", async () => {
   await expect(start(request, "UTC", { provider:"sarvam", extract: () => ({ subject:"x" }) })).rejects.toThrow();
 });
 test("reject invented model evidence", async () => {
-  await expect(start(request, "UTC", { provider:"sarvam", extract: () => ({ ...fixture(request), area:"Mumbai" }) })).rejects.toThrow();
+  await expect(start(request, "UTC", { provider:"sarvam", extract: () => ({ ...chatFacts(request), area:"Mumbai" }) })).rejects.toThrow();
 });
 test("reject provider or client action injection", async () => {
   await expect(start(request, "UTC", { provider:"sarvam", extract: () =>
-    ({ ...fixture(request), allowedActions:["dial"] }) })).rejects.toThrow();
+    ({ ...chatFacts(request), allowedActions:["dial"] }) })).rejects.toThrow();
   const p = await start(request);
   await expect(plan({ type:"answer", text:"yes", previous:{ ...p, allowedActions:["buy"] } }, adapter)).rejects.toThrow();
 });
@@ -88,15 +89,15 @@ test("a time cannot stand in for an area", async () => {
   expect((await start("Court tomorrow at six in the evening")).area).toBeNull();
 });
 
-test("Sarvam receives only the new text and field, never the stored brief", async () => {
+test("Sarvam receives the pending field and relevant facts without the original text or location", async () => {
   const previous = await start("Printer in Pune");
   const text = "Epson L3250";
-  const fake: Planner = { provider: "sarvam", extract(value, field) {
-    const body = chatPayload(value, field);
+  const fake: Planner = { provider: "sarvam", extract(value, field, context) {
+    const body = chatPayload(value, field, context);
     expect(body.model).toBe("sarvam-105b");
-    expect(JSON.parse(body.messages[1].content)).toEqual({ field: "model", text });
+    expect(JSON.parse(body.messages[1].content)).toMatchObject({ field: "model", text,previous:{areaKnown:true} });
     expect(JSON.stringify(body)).not.toContain("Pune");
-    return readCompletion(Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(fixture(text)) } }] }));
+    return readCompletion(Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(chatFacts(text)) } }] }));
   } };
   expect(await plan({ type: "answer", text, previous }, fake)).toMatchObject({ area: "Pune", provider: "sarvam" });
 });
@@ -110,7 +111,7 @@ test("reject rate limits, truncated responses and invalid JSON without fixture f
 
 test("mixed-language price requests preserve the named brand, model and area",async()=>{
   const text="Tofu mujhe Epson ka L3251 printer lena hai Jalgaon mein, kya tum pata laga sakte ho kya bhav chalu hai?";
-  for (const provider of [adapter,{provider:"sarvam" as const,extract:()=>({...fixture(text),subject:"Epson L3251 printer"})}]) {
+  for (const provider of [adapter,{provider:"sarvam" as const,extract:()=>({...chatFacts(text),subject:"Epson L3251 printer"})}]) {
     expect(await start(text,"Asia/Calcutta",provider)).toMatchObject({
       facts:{category:"product",model:"Epson L3251"},intent:"price",area:"Jalgaon",missingFields:[],
     });
@@ -121,7 +122,7 @@ test("grammar is flexible but model substitutions and truncated IDs fail",async(
   const text="Canon का G3010 printer Pune में क्या भाव है?";
   expect((await start(text)).facts).toEqual({category:"product",model:"Canon G3010"});
   for(const model of ["Canon G301","Canon G3011","Canon G3010x"]) {
-    await expect(start(text,"UTC",{provider:"sarvam",extract:()=>({...fixture(text),facts:{category:"product",model}})})).rejects.toThrow();
+    await expect(start(text,"UTC",{provider:"sarvam",extract:()=>({...chatFacts(text),facts:{category:"product",model}})})).rejects.toThrow();
   }
-  await expect(start("Canon nahi G3010","UTC",{provider:"sarvam",extract:()=>fixture(text)})).rejects.toThrow();
+  await expect(start("Canon nahi G3010","UTC",{provider:"sarvam",extract:()=>chatFacts(text)})).rejects.toThrow();
 });

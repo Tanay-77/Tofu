@@ -4,6 +4,7 @@ import { replyLanguage, livePrompt, requestedLanguage } from "../src/domain/live
 import { configured, issueRoom, voiceChecks } from "../src/server/livekit.ts";
 import { TokenVerifier } from "livekit-server-sdk";
 import { plan } from "../src/domain/planning.ts";
+import { chatPayload, readCompletion } from "../src/domain/chat-contract.ts";
 import { fixture } from "../src/domain/fixture-planner.ts";
 import { directory } from "../src/domain/discovery.ts";
 import { ReviewService } from "../src/domain/review-service.ts";
@@ -89,6 +90,98 @@ test("strict WAV bounds reject empty, silent, spoofed and overlong recordings", 
 
 const now = new Date("2026-12-26T19:45:00Z");
 const adapter = {provider:"fixture",extract:fixture};
+const gymRequest="Mujhe ek gym join karna hai Jalgaon mein, kya tum dhoondh sakte ho?";
+const spokenStart=text=>({type:"start",text,timezone:"Asia/Calcutta",responseLanguage:"English",businessLanguage:"हिन्दी"});
+const turn=(data={})=>({
+  sourceLanguage:"English",subject:null,responseLanguage:null,area:null,facts:null,intent:null,
+  mandatory:[],preferences:[],maximumContacts:null,slot:false,day:null,time:null,
+  removeMandatory:[],removePreferences:[],clarification:null,...data,
+});
+const mockChat=extract=>({provider:"sarvam",extract});
+test("the same spoken planner handles a gym, repair, dentist and custom item",async()=>{
+  for(const [text,subject,area,category,mandatory] of [
+    [gymRequest,"gym","Jalgaon","gym",[]],
+    ["Pune mein bike repair karwani hai","bike repair","Pune","general",[]],
+    ["मुझे नाशिक में dentist चाहिए","dentist","नाशिक","general",[]],
+    ["Can you find an eggless birthday cake in Mumbai under ₹1000?","birthday cake","Mumbai","general",["eggless","under ₹1000"]],
+  ]){
+    let calls=0;
+    const planner=mockChat((utterance,field,context)=>{
+      calls++;
+      assert.equal(utterance,text);
+      assert.equal(field,undefined);
+      assert.equal(context.spokenLanguage,"hi-IN");
+      return turn({subject,area,mandatory,facts:category==="gym"?{category,membership:null}:{category,service:null}});
+    });
+    const dialogue=new LiveDialogue("en-IN",(value,previous,spokenLanguage)=>plan({...spokenStart(value),spokenLanguage},planner));
+    await dialogue.reply("Kya hum Hindi mein baat kar sakte hain?");
+    const prompt=await dialogue.reply(text);
+    assert.ok(prompt.speech.includes(subject) && prompt.speech.includes(area));
+    assert.match(prompt.speech,/क्या मैंने सही समझा/);
+    const {review}=await dialogue.reply("हाँ");
+    assert.equal(review.originalRequest,text);
+    assert.equal(review.provider,"sarvam");
+    assert.deepEqual(review.mandatory,mandatory);
+    assert.deepEqual(review.allowedActions,["enquiry"]);
+    assert.equal(calls,1);
+  }
+});
+test("a contextual follow-up captures short answers and corrects one requirement",async()=>{
+  const original="Need a custom banner in Jalgaon under ₹800, preferably blue";
+  const question="What dimensions should the banner be?";
+  const turns=[
+    turn({subject:"custom banner",area:"Jalgaon",mandatory:["under ₹800"],preferences:["blue"],clarification:question}),
+    turn({subject:"custom banner",mandatory:["under ₹800","3 ft x 4 ft"]}),
+    turn({removeMandatory:["under ₹800"],mandatory:["up to ₹950"],removePreferences:["blue"],preferences:["green"]}),
+  ];
+  const planner=mockChat((text,field,context)=>{
+    const sent=JSON.parse(chatPayload(text,field,context).messages[1].content);
+    assert.equal(sent.text,text);
+    if(text==="3 ft x 4 ft"){
+      assert.equal(field,"detail");
+      assert.equal(sent.previous.clarification,question);
+      assert.equal(sent.previous.subject,"custom banner");
+      assert.equal(sent.previous.areaKnown,true);
+      assert.ok(!JSON.stringify(sent).includes("Jalgaon"));
+      assert.ok(!JSON.stringify(sent).includes("originalRequest"));
+    }
+    return turns.shift();
+  });
+  const dialogue=new LiveDialogue("en-IN",(text,previous)=>plan(previous?{type:"answer",previous,text}:spokenStart(text),planner));
+  assert.ok((await dialogue.reply(original)).speech.endsWith(question));
+  assert.equal((await dialogue.reply("yes")).review,undefined);
+  assert.match((await dialogue.reply("3 ft x 4 ft")).speech,/Did I get that right/);
+  await dialogue.reply("Actually up to ₹950 and green instead");
+  const {review}=await dialogue.reply("yes");
+  assert.deepEqual(review.mandatory,["3 ft x 4 ft","up to ₹950"]);
+  assert.deepEqual(review.preferences,["green"]);
+  assert.equal(review.originalRequest,original);
+  assert.equal(review.area,"Jalgaon");
+  assert.equal(review.clarification,undefined);
+});
+test("a model cannot add actions, collect credentials or silently remove unknown facts",async()=>{
+  for(const invalid of [{allowedActions:["call"]},{removeMandatory:["unknown"]},
+    {clarification:"What size? What colour?"},{clarification:"What is your OTP?"},
+    {clarification:"Approve the call?"},{mandatory:["made up"]}]){
+    await assert.rejects(plan(spokenStart(gymRequest),mockChat(()=>turn(invalid))));
+  }
+});
+test("Sarvam gets a strict schema and only complete non-tool results pass",async()=>{
+  const request=chatPayload(gymRequest);
+  assert.equal(request.response_format.type,"json_schema");
+  assert.equal(request.response_format.json_schema.strict,true);
+  assert.equal(request.reasoning_effort,null);
+  const result=(facts,tools)=>readCompletion(Response.json({choices:[{finish_reason:"stop",
+    message:{content:JSON.stringify(facts),tool_calls:tools}}]}));
+  assert.equal((await result(turn(fixture(gymRequest)),[])).area,"Jalgaon");
+  await assert.rejects(result({area:"Jalgaon"},null));
+  await assert.rejects(result(turn(fixture(gymRequest)),[{name:"call"}]));
+});
+test("a provider failure does not ask the user to repeat or accept a stale plan",async()=>{
+  const dialogue=new LiveDialogue("hi-IN",()=>readCompletion(new Response(null,{status:429})));
+  assert.match((await dialogue.reply("gym")).speech,/सेवा उपलब्ध नहीं/);
+  assert.equal((await dialogue.reply("हाँ")).review,undefined);
+});
 test("language requests bypass extraction and persist across detected languages",async()=>{
   const inputs=[];
   const dialogue=new LiveDialogue("en-IN",(text,old)=>{
@@ -189,10 +282,10 @@ test("invalid or concurrent voice turns cannot complete review",async()=>{
 test("a spoken brand, product noun and exact model go directly to confirmation",async()=>{
   const text="I want to buy an Epson printer L5321 in Jalgaon.";
   const extract=model=>plan({type:"start",text,timezone:"Asia/Kolkata",responseLanguage:"English"},
-    {provider:"sarvam",extract:()=>({...fixture(text),subject:"printer",facts:{category:"product",model}})});
+    {provider:"sarvam",extract:()=>turn({...fixture(text),subject:"printer",facts:{category:"product",model}})});
   const dialogue=new LiveDialogue("en-IN",()=>extract("Epson L5321"));
-  const turn=await dialogue.reply(text);
-  assert.match(turn.speech,/Epson L5321 in Jalgaon.*Did I get that right/);
+  const prompt=await dialogue.reply(text);
+  assert.match(prompt.speech,/Epson L5321 in Jalgaon.*Did I get that right/);
   assert.equal((await dialogue.reply("Yes.")).review.originalRequest,text);
   await assert.rejects(extract("Epson L532"));
   await assert.rejects(extract("Epson L5322"));

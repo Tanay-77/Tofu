@@ -2,6 +2,7 @@ import { commandSchema } from "@/domain/enquiry";
 import { fixture } from "@/domain/fixture-planner";
 import { plan } from "@/domain/planning";
 import { sarvam } from "@/server/providers/sarvam";
+import { PlanningUnavailable } from "@/domain/planning-error";
 
 export async function POST(request: Request) {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
@@ -9,16 +10,16 @@ export async function POST(request: Request) {
   const input = commandSchema.safeParse(await request.json().catch(() => null));
   if (!input.success) return new Response(null, { status: 400 });
   try {
-    const mode = process.env.TOFU_PLANNER || "fixture";
+    const mode = process.env.TOFU_PLANNER?.trim() || "fixture";
     const key = process.env.SARVAM_API_KEY;
     if (mode !== "fixture" && input.data.type !== "edit") {
       if (mode !== "sarvam" || process.env.NODE_ENV !== "production" ||
           process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production" ||
-          process.env.CI || !key?.trim()) throw new Error("Unavailable");
-      return Response.json(await plan(input.data, sarvam(key)));
+          process.env.CI || !key?.trim()) throw new PlanningUnavailable();
+      return Response.json(await plan(input.data, sarvam(key.trim())));
     }
     return Response.json(await plan(input.data, { provider: "fixture", extract: fixture }));
-  } catch {
-    return new Response(null, { status: 502 });
+  } catch (error) {
+    return new Response(null, { status: error instanceof PlanningUnavailable ? 503 : 502 });
   }
 }

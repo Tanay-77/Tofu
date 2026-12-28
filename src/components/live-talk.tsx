@@ -95,10 +95,10 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         room.removeAllListeners();
         void room.disconnect();
       });
-      const dialogue = new LiveDialogue(language,async (text,previous)=>{
+      const dialogue = new LiveDialogue(language,async (text,previous,spokenLanguage)=>{
         const start:Start = {type:"start",text,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
-          businessLanguage,responseLanguage:"English"};
-        const plan = await submit(previous ? {type:"answer",previous,text} : start,
+          businessLanguage,responseLanguage:"English",spokenLanguage};
+        const plan = await submit(previous ? {type:"answer",previous,text,spokenLanguage} : start,
           AbortSignal.any([signal,AbortSignal.timeout(21000)]));
         if (plan.provider !== (external ? "sarvam" : "fixture")) throw new Error();
         if (!previous) original = start;

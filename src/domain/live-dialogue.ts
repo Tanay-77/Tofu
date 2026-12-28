@@ -1,19 +1,35 @@
 import type { Enquiry } from "./enquiry.ts";
+import { PlanningUnavailable } from "./planning-error.ts";
 import type { Language } from "./speech.ts";
 import { copyFor, voiceReply } from "./voice-turn.ts";
 import { introduction, languageAcknowledgement, livePrompt, regionalCopy, requestedLanguage, type LiveLanguage } from "./live-languages.ts";
+
+const unavailable:Record<LiveLanguage,string> = {
+  "en-IN":"I heard you, but planning is unavailable right now. Please try again later.",
+  "hi-IN":"मैंने आपकी बात सुन ली है। अभी प्लान बनाने की सेवा उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें।",
+  "mr-IN":"तुमचं बोलणं ऐकलं. सध्या योजना तयार करता येत नाही. थोड्या वेळाने पुन्हा प्रयत्न करा.",
+  "bn-IN":"আপনার কথা শুনেছি। এখন পরিকল্পনা করা যাচ্ছে না। একটু পরে চেষ্টা করুন।",
+  "gu-IN":"તમારી વાત સાંભળી. અત્યારે યોજના બનાવી શકાતી નથી. થોડી વાર પછી પ્રયત્ન કરો.",
+  "kn-IN":"ನಿಮ್ಮ ಮಾತು ಕೇಳಿದೆ. ಈಗ ಯೋಜನೆ ಸಿದ್ಧಪಡಿಸಲು ಆಗುತ್ತಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
+  "ml-IN":"നിങ്ങൾ പറഞ്ഞത് കേട്ടു. ഇപ്പോൾ പദ്ധതി തയ്യാറാക്കാൻ കഴിയുന്നില്ല. പിന്നീട് ശ്രമിക്കുക.",
+  "od-IN":"ଆପଣଙ୍କ କଥା ଶୁଣିଛି। ଏବେ ଯୋଜନା କରିହେଉନାହିଁ। କିଛି ସମୟ ପରେ ଚେଷ୍ଟା କରନ୍ତୁ।",
+  "pa-IN":"ਮੈਂ ਤੁਹਾਡੀ ਗੱਲ ਸੁਣ ਲਈ ਹੈ। ਹੁਣ ਯੋਜਨਾ ਨਹੀਂ ਬਣ ਰਹੀ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+  "ta-IN":"நீங்கள் சொன்னதைக் கேட்டேன். இப்போது திட்டமிட முடியவில்லை. சிறிது நேரம் கழித்து முயற்சிக்கவும்.",
+  "te-IN":"మీ మాట విన్నాను. ఇప్పుడు ప్రణాళిక సిద్ధం చేయలేకపోతున్నాను. కాసేపటి తర్వాత ప్రయత్నించండి.",
+};
 
 export class LiveDialogue {
   private plan?:Enquiry;
   private correcting = false;
   private retry = false;
+  private offline = false;
   private pending = false;
   private finished = false;
 
   private preferred?:LiveLanguage;
   private current:LiveLanguage;
   get language() { return this.current; }
-  private readonly update:(text:string, previous?:Enquiry)=>Promise<Enquiry>;
+  private readonly update:(text:string, previous:Enquiry|undefined, language:LiveLanguage)=>Promise<Enquiry>;
 
   constructor(language:Language, update:LiveDialogue["update"]) {
     this.current = language;
@@ -51,16 +67,17 @@ export class LiveDialogue {
       if (kind==="no" && complete) this.correcting = true;
       if (kind==="answer") {
         try {
-          this.plan = await this.update(text,this.plan);
+          this.plan = await this.update(text,this.plan,language);
           this.retry = false;
-        } catch {
+        } catch (error) {
           // Never accept a yes for the previous plan after a failed correction.
           this.retry = true;
+          this.offline = error instanceof PlanningUnavailable;
         }
         this.correcting = false;
       }
       if (this.retry) {
-        const question = regional?.retry ?? ({
+        const question = this.offline ? unavailable[language] : regional?.retry ?? ({
           "en-IN":"I couldn't verify that. Could you say it again?",
           "hi-IN":"मुझे ठीक से समझ नहीं आया। फिर से बताएँगे?",
           "mr-IN":"मला नीट समजलं नाही. पुन्हा सांगाल का?",

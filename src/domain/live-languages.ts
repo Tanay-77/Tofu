@@ -3,7 +3,7 @@ import type { Language } from "./speech.ts";
 import { subjectOf, voiceTurn } from "./voice-turn.ts";
 
 type Copy = {
-  questions: Record<Enquiry["missingFields"][number],string>;
+  questions: Record<Exclude<Enquiry["missingFields"][number],"detail">,string>;
   confirm:string; change:string; retry:string; more:string;
   price:string; availability:string; details:string; required:string; preferred:string;
   before:string; after:string; at:string; between:string;
@@ -154,7 +154,8 @@ export function livePrompt(plan:Enquiry,language:LiveLanguage) {
   const time = w && c[w.relation].replace("$1",w.from ?? w.until ?? "").replace("$2",w.until ?? "");
   const date = plan.date && new Intl.DateTimeFormat(language==="od-IN"?"or-IN":language,
     {dateStyle:"long",timeZone:"UTC"}).format(new Date(plan.date+"T00:00:00Z"));
-  const question = c.questions[plan.missingFields[0]] ?? c.confirm;
+  const field = plan.missingFields[0];
+  const question = field==="detail" ? plan.clarification ?? c.questions.subject : c.questions[field] ?? c.confirm;
   const summary = [plan.area,subjectOf(plan),plan.subject && c[plan.intent],date,time,
     plan.mandatory.length && c.required+" · "+plan.mandatory.join(", "),
     plan.preferences.length && c.preferred+" · "+plan.preferences.join(", ")].filter(Boolean).join(", ");

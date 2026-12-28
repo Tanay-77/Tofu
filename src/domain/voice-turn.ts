@@ -72,7 +72,8 @@ export function voiceTurn(plan:Enquiry, language:Language) {
     language==="mr-IN" ? [area && area+" मध्ये", subject && subject+" "+goal+" विचारायची आहे."] :
     [subject && "I'll check "+goal+" "+subject, area && "in "+area];
   const timing = timingOf(plan,language);
-  const question = c.questions[plan.missingFields[0]] ?? c.confirm;
+  const field = plan.missingFields[0];
+  const question = field==="detail" ? plan.clarification ?? c.questions.subject : c.questions[field] ?? c.confirm;
   const summary = [subject ? intro.filter(Boolean).join(" ") : area,timing,
     plan.mandatory.length && c.required+" · "+plan.mandatory.join(", "),
     plan.preferences.length && c.preferred+" · "+plan.preferences.join(", ")].filter(Boolean).join(". ").replace(/([।.])\./gu,"$1");

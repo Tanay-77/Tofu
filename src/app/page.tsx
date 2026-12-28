@@ -9,5 +9,5 @@ export default async function Home() {
   const browserDemo = process.env.VERCEL === "1" &&
     (process.env.TOFU_MODE !== "live" || !(await cookies()).has("__Host-tofu-pilot"));
   const mockRoom = process.env.NODE_ENV === "development" && process.env.TOFU_MOCK_ROOM === "1";
-  return <Journey realtime={mockRoom || configured(process.env)} browserDemo={browserDemo} external={process.env.TOFU_PLANNER === "sarvam"} />;
+  return <Journey realtime={mockRoom || configured(process.env)} browserDemo={browserDemo} external={process.env.TOFU_PLANNER?.trim() === "sarvam"} />;
 }
