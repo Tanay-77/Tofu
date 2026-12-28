@@ -15,11 +15,13 @@ export async function POST(request: Request) {
     if (mode !== "fixture" && input.data.type !== "edit") {
       if (mode !== "sarvam" || process.env.NODE_ENV !== "production" ||
           process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production" ||
-          process.env.CI || !key?.trim()) throw new PlanningUnavailable();
+          process.env.CI || !key?.trim()) throw new PlanningUnavailable("configuration");
       return Response.json(await plan(input.data, sarvam(key.trim())));
     }
     return Response.json(await plan(input.data, { provider: "fixture", extract: fixture }));
   } catch (error) {
-    return new Response(null, { status: error instanceof PlanningUnavailable ? 503 : 502 });
+    if (error instanceof PlanningUnavailable)
+      return Response.json({reason:error.reason},{status:503,headers:{"Cache-Control":"no-store"}});
+    return new Response(null, {status:502});
   }
 }

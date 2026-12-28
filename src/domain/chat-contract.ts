@@ -10,13 +10,19 @@ const completion = z.object({
   })]),
 });
 
-export function chatPayload(text: string, field?: string, context:PlanningContext={}) {
+// Keep grammar generation simple. Enforce date/time patterns, string bounds
+// and refinements independently in Zod after the response arrives.
+const schema = JSON.parse(JSON.stringify(z.toJSONSchema(conversationSchema),(key,value)=>
+  ["$schema","pattern","format","minLength","maxLength","minimum","maximum","maxItems"].includes(key)
+    ? undefined : value)) as Record<string,unknown>;
+
+export function chatPayload(text: string, field?: string, context:PlanningContext={}, jsonOnly=false) {
   return {
     model: "sarvam-105b",
     reasoning_effort: null,
-    response_format: {
+    response_format: jsonOnly ? { type:"json_object" } : {
       type: "json_schema",
-      json_schema: { name:"enquiry_turn", strict:true, schema:z.toJSONSchema(conversationSchema) },
+      json_schema: { name:"enquiry_turn", strict:true, schema },
     },
     messages: [
       { role: "system", content: [
@@ -37,6 +43,8 @@ export function chatPayload(text: string, field?: string, context:PlanningContex
         "Never infer area from language. For a slot set slot=true. Use unclear for ambiguous times or dates.",
         "Use 24-hour HH:mm. Only set responseLanguage if explicitly requested.",
         "Membership and duration mean explicit periods only. Leave them null if absent. Do not invent a slot when asking about fees, hours or general availability.",
+        "Use YYYY-MM-DD for absolute dates. Limit clarification to 140 characters, and end it with one question mark.",
+        ...(jsonOnly ? ["Return JSON conforming to this exact schema:",JSON.stringify(schema)] : []),
       ].join("\n") },
       { role: "user", content: JSON.stringify({ field, text, ...context }) },
     ],
@@ -44,7 +52,7 @@ export function chatPayload(text: string, field?: string, context:PlanningContex
 }
 
 export async function readCompletion(response: Response): Promise<unknown> {
-  if (!response.ok) throw new PlanningUnavailable();
+  if (!response.ok) throw PlanningUnavailable.fromStatus(response.status);
   const result = completion.parse(await response.json());
   return conversationSchema.parse(JSON.parse(result.choices[0].message.content));
 }

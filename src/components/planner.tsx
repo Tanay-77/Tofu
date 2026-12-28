@@ -15,8 +15,9 @@ export async function submit(command: Command, signal?:AbortSignal) {
   const response = await fetch("/api/plan", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(command), signal,
-  }).catch(()=>{throw new PlanningUnavailable();});
-  if (response.status===503 || response.status===504) throw new PlanningUnavailable();
+  }).catch(()=>{throw new PlanningUnavailable(signal?.aborted ? "timeout" : "connection");});
+  if (response.status===503 || response.status===504 || response.status===429)
+    throw PlanningUnavailable.fromResponse(await response.json().catch(()=>null),response.status);
   if (!response.ok) throw new Error();
   return enquirySchema.parse(await response.json());
 }
@@ -103,7 +104,7 @@ export function Planner({ start, reset, browserDemo, session, confirmed }: { con
   const [busy, setBusy] = useState(!confirmed);
   const [editing, setEditing] = useState(false);
   const [reviewing, setReviewing] = useState(!!confirmed);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState("");
   const started = useRef(!!confirmed);
   async function run(cmd: Command) {
     setBusy(true);
@@ -111,11 +112,13 @@ export function Planner({ start, reset, browserDemo, session, confirmed }: { con
       const next = await submit(cmd);
       setPlan(next);
       setEditing(false);
-      setFailed(false);
+      setFailed("");
       if (cmd.type === "answer") setAnswer("");
       window.scrollTo(0,0);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(error instanceof PlanningUnavailable ? error.message : cmd.type!=="start" ?
+        "I couldn’t verify the update. Your previous details are here." :
+        "I couldn’t verify the plan. Check the suggestions from local rules before saving.");
       setEditing(true);
     } finally { setBusy(false); }
   }
@@ -146,7 +149,7 @@ export function Planner({ start, reset, browserDemo, session, confirmed }: { con
         <p className="eyebrow">Planning only · No calls or bookings at this step</p>
         <p className="bubble">{start.text}</p>
         {busy && <p role="status">Checking details…</p>}
-        {failed && <p role="alert">{plan ? "I couldn’t verify the update. Your previous details are here." : "I couldn’t verify the plan. Check the suggestions from local rules before saving."}</p>}
+        {failed && <p role="alert">{failed}</p>}
         {plan && !editing && <form className="grid gap-3" onSubmit={e => {
           e.preventDefault();
           void run({ type: "answer", previous: plan, text: answer });

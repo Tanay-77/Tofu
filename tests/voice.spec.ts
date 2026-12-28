@@ -35,6 +35,10 @@ test("hands-free room denies guests, then reaches review without triggering a ca
   }));
   expect(JSON.parse(switchReply)).toMatchObject({language:"hi-IN",speech:expect.stringContaining("हाँ, बिल्कुल!")});
   await expect(page.getByText(/Still listening/)).toHaveCount(0);
+  await page.route("**/api/plan",route=>route.fulfill({status:503,json:{reason:"access"}}),{times:1});
+  await say("Mujhe gym join karni hai.");
+  await expect(page.getByRole("alert")).toContainText("Sarvam denied chat access");
+  await expect(page.locator("body")).toHaveAttribute("data-mic","running");
   await say("stop");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-mic","stopped");

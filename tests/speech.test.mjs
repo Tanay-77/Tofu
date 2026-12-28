@@ -5,6 +5,8 @@ import { configured, issueRoom, voiceChecks } from "../src/server/livekit.ts";
 import { TokenVerifier } from "livekit-server-sdk";
 import { plan } from "../src/domain/planning.ts";
 import { chatPayload, readCompletion } from "../src/domain/chat-contract.ts";
+import { sarvam } from "../src/server/providers/sarvam.ts";
+import { PlanningUnavailable } from "../src/domain/planning-error.ts";
 import { fixture } from "../src/domain/fixture-planner.ts";
 import { directory } from "../src/domain/discovery.ts";
 import { ReviewService } from "../src/domain/review-service.ts";
@@ -177,9 +179,52 @@ test("Sarvam gets a strict schema and only complete non-tool results pass",async
   await assert.rejects(result({area:"Jalgaon"},null));
   await assert.rejects(result(turn(fixture(gymRequest)),[{name:"call"}]));
 });
+test("rejected structured request recovers in JSON mode and asks the missing city in Hindi",async()=>{
+  const calls=[];
+  const adapter=sarvam("offline",async(url,options)=>{
+    assert.equal(url,"https://api.sarvam.ai/v2/chat/completions");
+    calls.push({body:JSON.parse(options.body),signal:options.signal});
+    if(calls.length===1) return new Response("private error",{status:422});
+    const facts=turn({sourceLanguage:"Hindi + English",subject:"gym",facts:{category:"gym",membership:null}});
+    return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify(facts)}}]});
+  });
+  const dialogue=new LiveDialogue("hi-IN",text=>plan(spokenStart(text),adapter));
+  const next=await dialogue.reply("Mujhe gym join karni hai.");
+  assert.match(next.speech,/किस शहर या इलाके में/);
+  assert.equal(next.retry,undefined);
+  assert.deepEqual(calls.map(c=>c.body.response_format.type),["json_schema","json_object"]);
+  assert.equal(calls[0].signal,calls[1].signal);
+  assert.equal(calls[0].body.messages[1].content,calls[1].body.messages[1].content);
+  assert.match(calls[1].body.messages[0].content,/removeMandatory/);
+});
+test("diagnostics are bounded and auth, billing, rate and service failures never retry",async()=>{
+  for(const [status,reason] of [[401,"access"],[403,"access"],[402,"billing"],[429,"limit"],[500,"unavailable"],[504,"timeout"],[400,"request"]]){
+    let requests=0;
+    const adapter=sarvam("offline",async()=>{requests++;return new Response("sensitive",{status});});
+    await assert.rejects(adapter.extract("test"),error=>error.reason===reason && !error.message.includes("sensitive"));
+    assert.equal(requests,status===400?2:1);
+  }
+  assert.equal(PlanningUnavailable.fromResponse({reason:"private content"},503).reason,"unavailable");
+  assert.equal(PlanningUnavailable.fromResponse({reason:"access"},503).reason,"access");
+  await assert.rejects(sarvam("offline",async()=>{throw new TypeError("private");}).extract("text"),{reason:"connection"});
+});
+test("second format still rejects incomplete plans and never retries malformed successes",async()=>{
+  for(const initial of [400,200]){
+    let count=0;
+    const adapter=sarvam("offline",async()=>{
+      count++;
+      if(count===1 && initial===400) return new Response(null,{status:400});
+      return Response.json({choices:[{finish_reason:"stop",message:{content:'{"subject":"gym"}'}}]});
+    });
+    await assert.rejects(plan(spokenStart("gym"),adapter));
+    assert.equal(count,initial===400?2:1);
+  }
+});
 test("a provider failure does not ask the user to repeat or accept a stale plan",async()=>{
   const dialogue=new LiveDialogue("hi-IN",()=>readCompletion(new Response(null,{status:429})));
-  assert.match((await dialogue.reply("gym")).speech,/सेवा उपलब्ध नहीं/);
+  const next=await dialogue.reply("gym");
+  assert.match(next.speech,/सेवा उपलब्ध नहीं/);
+  assert.match(next.hint,/chat limit/);
   assert.equal((await dialogue.reply("हाँ")).review,undefined);
 });
 test("language requests bypass extraction and persist across detected languages",async()=>{

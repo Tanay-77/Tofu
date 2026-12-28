@@ -28,7 +28,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
   const [heard,setHeard] = useState("");
   const [prompt,setPrompt] = useState("");
   const [captionLanguage,setCaptionLanguage] = useState<LiveLanguage>(language);
-  const [retry,setRetry] = useState(false);
+  const [retry,setRetry] = useState("");
   const [elapsed,setElapsed] = useState(0);
   const [level,setLevel] = useState(0);
   const [output,setOutput] = useState(0);
@@ -58,7 +58,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
     if (active.current) return;
     const controller = active.current = new AbortController();
     const {signal} = controller;
-    setError(""); setRetry(false); setHeard(""); setPrompt(""); setElapsed(0); setLevel(0);
+    setError(""); setRetry(""); setHeard(""); setPrompt(""); setElapsed(0); setLevel(0);
     setStatus("Connecting…");
     let original:Start|undefined;
     let latest = "";
@@ -125,7 +125,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
             return "";
           }
           if (!("speech" in next)) throw new Error();
-          setRetry(!!next.retry);
+          setRetry(next.retry ? next.hint ?? "Still listening. You can also end and open the saved draft." : "");
           if (next.retry) preserve();
           setCaptionLanguage(spoken);
           setPrompt(next.text);
@@ -207,7 +207,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
           <p lang={captionLanguage}>{prompt || "Speak naturally. You can interrupt anytime."}</p>
         </div>
         {unlock && <Button className="primary" onClick={unlock}>Enable speaker</Button>}
-        {retry && <p className="text-sm text-muted">Still listening. You can also end and open the saved draft.</p>}
+        {retry && <p role="alert" className="text-sm text-muted">{retry}</p>}
         <Button className="voice-end" onClick={end}><Square fill="currentColor" size={14}/> End conversation</Button>
         <p className="text-sm text-muted">5 min max · Yes opens review only</p>
       </div>

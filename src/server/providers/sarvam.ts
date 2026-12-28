@@ -1,18 +1,32 @@
 import "server-only";
-import type { Planner } from "@/domain/planning";
-import { chatPayload, readCompletion } from "@/domain/chat-contract";
-import { PlanningUnavailable } from "@/domain/planning-error";
+import type { Planner } from "../../domain/planning.ts";
+import { chatPayload, readCompletion } from "../../domain/chat-contract.ts";
+import { PlanningUnavailable } from "../../domain/planning-error.ts";
 
-export function sarvam(key: string): Planner {
+export function sarvam(key: string, send:typeof fetch=fetch): Planner {
   return {
     provider: "sarvam",
     async extract(text, field, context) {
-      const response = await fetch("https://api.sarvam.ai/v2/chat/completions", {
-        method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000),
-        headers: { "Content-Type": "application/json", "api-subscription-key": key },
-        body: JSON.stringify(chatPayload(text, field, context)),
-      }).catch(()=>{throw new PlanningUnavailable();});
-      return readCompletion(response);
+      const signal = AbortSignal.timeout(20000);
+      const request = (jsonOnly:boolean) => send("https://api.sarvam.ai/v2/chat/completions", {
+        method:"POST", cache:"no-store", redirect:"error", signal,
+        headers:{ "Content-Type":"application/json", "api-subscription-key":key },
+        body:JSON.stringify(chatPayload(text,field,context,jsonOnly)),
+      });
+      try {
+        let response = await request(false);
+        // Only a rejected request gets a second format, within the original deadline.
+        if (response.status===400 || response.status===422) {
+          await response.body?.cancel();
+          response = await request(true);
+        }
+        return await readCompletion(response);
+      } catch (error) {
+        if (signal.aborted || (error instanceof Error && error.name==="TimeoutError"))
+          throw new PlanningUnavailable("timeout");
+        if (error instanceof TypeError) throw new PlanningUnavailable("connection");
+        throw error;
+      }
     },
   };
 }

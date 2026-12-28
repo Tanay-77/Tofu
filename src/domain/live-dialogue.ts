@@ -22,7 +22,7 @@ export class LiveDialogue {
   private plan?:Enquiry;
   private correcting = false;
   private retry = false;
-  private offline = false;
+  private problem?:PlanningUnavailable;
   private pending = false;
   private finished = false;
 
@@ -36,7 +36,7 @@ export class LiveDialogue {
     this.update = update;
   }
 
-  async reply(text:string,detected:LiveLanguage=this.current):Promise<{review:Enquiry}|{speech:string;text:string;retry?:boolean}> {
+  async reply(text:string,detected:LiveLanguage=this.current):Promise<{review:Enquiry}|{speech:string;text:string;retry?:boolean;hint?:string}> {
     if (this.finished || this.pending || !text.trim() || text.length>500) throw new Error("Invalid turn");
     this.pending = true;
     try {
@@ -69,20 +69,21 @@ export class LiveDialogue {
         try {
           this.plan = await this.update(text,this.plan,language);
           this.retry = false;
+          this.problem = undefined;
         } catch (error) {
           // Never accept a yes for the previous plan after a failed correction.
           this.retry = true;
-          this.offline = error instanceof PlanningUnavailable;
+          this.problem = error instanceof PlanningUnavailable ? error : undefined;
         }
         this.correcting = false;
       }
       if (this.retry) {
-        const question = this.offline ? unavailable[language] : regional?.retry ?? ({
+        const question = this.problem ? unavailable[language] : regional?.retry ?? ({
           "en-IN":"I couldn't verify that. Could you say it again?",
           "hi-IN":"मुझे ठीक से समझ नहीं आया। फिर से बताएँगे?",
           "mr-IN":"मला नीट समजलं नाही. पुन्हा सांगाल का?",
         }[language as Language]);
-        return {text:question,speech:question,retry:true};
+        return {text:question,speech:question,retry:true,hint:this.problem?.message};
       }
       if (!this.plan || this.correcting) {
         const copy = regional ?? copyFor(language as Language);
