@@ -65,7 +65,7 @@ export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:bo
           <p role="status">Two-way voice is unavailable. Operators can check LiveKit in Setup.</p>}
         <div className="voice-options">
           <Button aria-label="Language settings" aria-haspopup="dialog" onClick={()=>setSettings(true)}>
-            <Globe2 size={17}/>{languages[spoken]}<ChevronDown size={15}/>
+            <Globe2 size={17}/>{realtime ? "Auto language" : languages[spoken]}<ChevronDown size={15}/>
           </Button>
           <Button onClick={typeInstead}><Keyboard size={19}/>{draft ? "Open draft" : "Type instead"}</Button>
         </div>
@@ -121,7 +121,8 @@ export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:bo
       </>}
       {settings && <Dialog title="Languages" onClose={() => setSettings(false)}>
         <div className="grid gap-3 text-left">
-          {(speech.transcription || realtime) && <label className="language-option">I speak
+          {realtime && <p className="text-sm text-muted">Live replies follow your speech in English, Hindi, Marathi, Bengali, Gujarati, Kannada, Malayalam, Odia, Punjabi, Tamil and Telugu.</p>}
+          {(speech.transcription || realtime) && <label className="language-option">{realtime ? "Greeting & dictation" : "I speak"}
             <select aria-label="Spoken language" value={spoken} onChange={e => {
                 const next = e.target.value as Language;
                 setSpoken(next);

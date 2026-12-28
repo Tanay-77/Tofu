@@ -1,6 +1,7 @@
 import type { Enquiry } from "./enquiry.ts";
 import type { Language } from "./speech.ts";
-import { copyFor, voiceReply, voiceTurn } from "./voice-turn.ts";
+import { copyFor, voiceReply } from "./voice-turn.ts";
+import { introduction, livePrompt, regionalCopy, type LiveLanguage } from "./live-languages.ts";
 
 export class LiveDialogue {
   private plan?:Enquiry;
@@ -17,10 +18,16 @@ export class LiveDialogue {
     this.update = update;
   }
 
-  async reply(text:string):Promise<{review:Enquiry}|{speech:string;text:string;retry?:boolean}> {
+  async reply(text:string,language:LiveLanguage=this.language):Promise<{review:Enquiry}|{speech:string;text:string;retry?:boolean}> {
     if (this.finished || this.pending || !text.trim() || text.length>500) throw new Error("Invalid turn");
     this.pending = true;
     try {
+      const greeting = introduction(text,language);
+      if (greeting) {
+        if (this.plan) this.correcting = true;
+        return {text:greeting,speech:greeting};
+      }
+      const regional = regionalCopy(language);
       const kind = voiceReply(text);
       const complete = this.plan && !this.plan.missingFields.length;
       if (kind==="yes" && this.plan && complete && !this.correcting && !this.retry) {
@@ -39,18 +46,18 @@ export class LiveDialogue {
         this.correcting = false;
       }
       if (this.retry) {
-        const question = {
+        const question = regional?.retry ?? ({
           "en-IN":"I couldn't verify that. Could you say it again?",
           "hi-IN":"मुझे ठीक से समझ नहीं आया। फिर से बताएँगे?",
           "mr-IN":"मला नीट समजलं नाही. पुन्हा सांगाल का?",
-        }[this.language];
+        }[language as Language]);
         return {text:question,speech:question,retry:true};
       }
       if (!this.plan || this.correcting) {
-        const question = copyFor(this.language).change;
+        const question = regional?.change ?? copyFor(language as Language).change;
         return {text:question,speech:question};
       }
-      return voiceTurn(this.plan,this.language);
+      return livePrompt(this.plan,language);
     } finally { this.pending = false; }
   }
 }

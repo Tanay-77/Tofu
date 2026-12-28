@@ -30,7 +30,7 @@ export async function issueRoom(env:NodeJS.ProcessEnv, language:Language, signed
     canPublishSources:[TrackSource.MICROPHONE], canUpdateOwnMetadata:false});
   grant.roomConfig = new RoomConfiguration({
     maxParticipants:2, emptyTimeout:60, departureTimeout:10,
-    agents:[new RoomAgentDispatch({agentName:"tofu",metadata:JSON.stringify({identity,language})})],
+    agents:[new RoomAgentDispatch({agentName:"tofu",metadata:JSON.stringify({identity,language,protocol:2})})],
   });
   return {url:roomUrl(env),token:await grant.toJwt()};
 }

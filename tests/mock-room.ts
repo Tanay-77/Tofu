@@ -13,6 +13,7 @@ export class Room {
     audioLevel:0.4,
     registerRpcMethod(name:string,turn:unknown) {
       if (name==="tofu.turn") Object.assign(window,{mockTurn:turn});
+      if (name==="tofu.turn.v2") Object.assign(window,{adaptiveTurn:turn});
     },
     publishTrack(){document.body.dataset.mic="running";},
   };

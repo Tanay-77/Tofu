@@ -5,7 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 
-from agent import StopResponse, Tofu, greetings, make_session, settings
+from agent import StopResponse, Tofu, greetings, languages, make_session, settings
 
 
 class SpeechTests(unittest.IsolatedAsyncioTestCase):
@@ -51,10 +51,30 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self.voice.shutdown.assert_called_once_with(drain=False)
         self.voice.say.assert_not_called()
 
+    async def test_detected_language_and_spoken_reply(self):
+        self.assistant.adaptive = True
+        self.assistant.transcribed(SimpleNamespace(is_final=True, language="or-IN"))
+        self.remote.perform_rpc.return_value = json.dumps({"language":"od-IN","speech":"କେଉଁ ସହରରେ?"})
+        await self.turn()
+        request = self.remote.perform_rpc.call_args.kwargs
+        self.assertEqual(request["method"], "tofu.turn.v2")
+        self.assertEqual(json.loads(request["payload"]), {"language":"od-IN","text":"Pune"})
+        self.voice.tts.update_options.assert_called_once_with(target_language_code="od-IN")
+        self.voice.say.assert_called_once()
+
+    async def test_unknown_speech_target_is_rejected(self):
+        self.assistant.adaptive = True
+        self.remote.perform_rpc.return_value = '{"language":"invalid","speech":"hello"}'
+        await self.turn()
+        self.voice.say.assert_not_called()
+        self.voice.tts.update_options.assert_not_called()
+
     @patch.dict(os.environ, SARVAM_API_KEY="offline")
     async def test_offline_construction(self):
         for language in greetings:
-            self.assertIsNotNone(make_session(language))
+            session = make_session(language)
+            for target in languages:
+                session.tts.update_options(target_language_code=target)
         with self.assertRaises(ValueError):
             settings(json.dumps({"language":"hi-IN", "identity":"someone-else"}))
 

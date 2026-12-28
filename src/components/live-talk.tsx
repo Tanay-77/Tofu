@@ -6,6 +6,7 @@ import { VoicePortrait } from "./mascot";
 import { z } from "zod";
 import type { Enquiry } from "@/domain/enquiry";
 import { LiveDialogue } from "@/domain/live-dialogue";
+import { replyLanguage, type LiveLanguage } from "@/domain/live-languages";
 import type { Language } from "@/domain/speech";
 import { submit, type Start } from "./planner";
 import { Dialog } from "./ui/dialog";
@@ -14,6 +15,7 @@ import { Button } from "./ui/primitives";
 const ticket = z.strictObject({
   url:z.string().regex(/^wss:\/\/[a-z0-9-]+\.livekit\.cloud$/i),token:z.string().min(1),
 });
+const transcript = z.strictObject({text:z.string().trim().min(1).max(500),language:z.string().max(12).nullable()});
 type Props = {
   language: Language; businessLanguage:Start["businessLanguage"]; external:boolean;
   onReview:(start:Start,plan:Enquiry)=>void; saveDraft:(text:string)=>void;
@@ -25,6 +27,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
   const [error,setError] = useState("");
   const [heard,setHeard] = useState("");
   const [prompt,setPrompt] = useState("");
+  const [captionLanguage,setCaptionLanguage] = useState<LiveLanguage>(language);
   const [retry,setRetry] = useState(false);
   const [elapsed,setElapsed] = useState(0);
   const [level,setLevel] = useState(0);
@@ -101,17 +104,21 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         if (!previous) original = start;
         return plan;
       });
-      room.localParticipant.registerRpcMethod("tofu.turn",async ({callerIdentity,payload})=>{
+      let currentLanguage:LiveLanguage = language;
+      const turn = async ({callerIdentity,payload}:{callerIdentity:string;payload:string},adaptive:boolean)=>{
         if (signal.aborted || !room.remoteParticipants.get(callerIdentity)?.isAgent) throw new Error();
-        if (/^(stop|end conversation|stop listening|बस करो|बंद करो|थांब|थांबा|बंद करा)[.!।]*$/iu.test(payload.trim())) {
+        const input = transcript.parse(adaptive ? JSON.parse(payload) : {text:payload,language:null});
+        if (/^(stop|end conversation|stop listening|बस करो|बंद करो|थांब|थांबा|बंद करा|থামো|બંધ કરો|ನಿಲ್ಲಿಸಿ|നിർത്തൂ|ବନ୍ଦ କର|ਬੰਦ ਕਰੋ|நிறுத்து|ఆపు)[.!।]*$/iu.test(input.text)) {
           end();
           return "";
         }
-        latest = payload.trim();
+        latest = input.text;
+        currentLanguage = replyLanguage(latest,input.language,currentLanguage);
+        const spoken = currentLanguage;
         setHeard(latest);
         setStatus("Thinking…");
         try {
-          const next = await dialogue.reply(latest);
+          const next = await dialogue.reply(latest,spoken);
           if (signal.aborted) return "";
           if ("review" in next && next.review && original) {
             end();
@@ -121,14 +128,17 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
           if (!("speech" in next)) throw new Error();
           setRetry(!!next.retry);
           if (next.retry) preserve();
+          setCaptionLanguage(spoken);
           setPrompt(next.text);
           setStatus("Listening");
-          return next.speech;
+          return adaptive ? JSON.stringify({speech:next.speech,language:spoken}) : next.speech;
         } catch {
           fail("Couldn’t process that turn. Start again with a shorter request.");
           return "";
         }
-      });
+      };
+      room.localParticipant.registerRpcMethod("tofu.turn",request=>turn(request,false));
+      room.localParticipant.registerRpcMethod("tofu.turn.v2",request=>turn(request,true));
       room.on(sdk.RoomEvent.TrackSubscribed,(track,_,participant)=>{
         if (!participant.isAgent || track.kind!==sdk.Track.Kind.Audio || signal.aborted) return;
         connected = true;
@@ -195,7 +205,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         </div>
         <div className="voice-captions">
           {heard && <p className="text-sm text-muted mb-2">{heard}</p>}
-          <p lang={language}>{prompt || "Speak naturally. You can interrupt anytime."}</p>
+          <p lang={captionLanguage}>{prompt || "Speak naturally. You can interrupt anytime."}</p>
         </div>
         {unlock && <Button className="primary" onClick={unlock}>Enable speaker</Button>}
         {retry && <p className="text-sm text-muted">Still listening. You can also end and open the saved draft.</p>}

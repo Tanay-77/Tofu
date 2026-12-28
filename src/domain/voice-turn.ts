@@ -27,7 +27,7 @@ const words = {
       conflict:"किती बजेट ठेवू?", date:"कोणत्या तारखेसाठी विचारू?",
       time:"किती वाजता, सकाळी की संध्याकाळी?", area:"कोणत्या शहरात किंवा भागात?", duration:"कोर्ट किती वेळासाठी हवा आहे?",
     },
-    confirm:"मी बरोबर समजलो का?", change:"काय बदलायचं आहे?",
+    confirm:"मी बरोबर समजले का?", change:"काय बदलायचं आहे?",
     price:"ची किंमत", availability:"ची उपलब्धता", details:"ची माहिती",
     required:"आवश्यक अट", preferred:"पसंती", more:"उरलेले तपशील स्क्रीनवर तपासा.",
     reply:"उत्तर द्या", review:"हो, पुढे जा", call:"एका प्रत्यक्ष कॉलला परवानगी द्या",
@@ -37,6 +37,8 @@ export function copyFor(language:Language) { return words[language]; }
 
 export function voiceReply(text:string) {
   const answer = text.trim().toLowerCase().replace(/[.!।,?]+$/u,"").trim();
+  if (/^(হ্যাঁ|હા|ಹೌದು|അതെ|ହଁ|ਹਾਂ|ஆம்|ஆமாம்|అవును)$/u.test(answer)) return "yes";
+  if (/^(না|ના|ಇಲ್ಲ|ഇല്ല|ନା|ਨਹੀਂ|இல்லை|కాదు)$/u.test(answer)) return "no";
   if (/^(?:yes|yes please|correct|that's right|haan|han|ha|haan ji|sahi hai|हाँ|हां|जी हाँ|जी हां|सही है|हो|होय|हो बरोबर|बरोबर|ho|hoy|barobar)$/u.test(answer)) return "yes";
   if (/^(?:no|nope|nahi|nahin|नहीं|नही|नाही|नको|change|गलत|चूक)$/u.test(answer)) return "no";
   return "answer";

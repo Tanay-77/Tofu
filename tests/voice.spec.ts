@@ -25,6 +25,11 @@ test("hands-free room denies guests, then reaches review without triggering a ca
   await page.screenshot({path:test.info().outputPath("talk.png")});
   await page.evaluate(() => Reflect.get(window,"interruptMock")());
   await expect(portrait).toHaveAttribute("data-state","listening");
+  const response = await page.evaluate(()=>Reflect.get(window,"adaptiveTurn")({
+    callerIdentity:"agent",payload:JSON.stringify({text:"Rob kon hai?",language:"en-IN"}),
+  }));
+  expect(JSON.parse(response)).toEqual({language:"hi-IN",speech:"आप किस Rob की बात कर रहे हैं?"});
+  await expect(page.getByText("आप किस Rob की बात कर रहे हैं?")).toHaveAttribute("lang","hi-IN");
   await say("stop");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-mic","stopped");

@@ -62,7 +62,7 @@ export function speechProvider(config: ReturnType<typeof speechConfig>, send = f
     async synthesize(text: string, language: Language, signal: AbortSignal) {
       if (!config.capabilities.synthesis) throw new Error("Unavailable");
       const result = await post("text-to-speech", JSON.stringify({
-        text, language_code: language, model: config.voice, speaker: "shubh",
+        text, language_code: language, model: config.voice, speaker: "simran",
         speech_sample_rate: 16000, output_audio_codec: "wav",
       }), signal, 4010000);
       const bytes = Buffer.from(audio.parse(result).audios[0], "base64");

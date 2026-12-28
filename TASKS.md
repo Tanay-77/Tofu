@@ -46,6 +46,8 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 
 ## 5 · Speech input and summary playback
 
+- [x] Add automatic language changes and Simran speech for [LiveKit conversations](LIVEKIT.md). Verify 11 prompt languages and language switching offline.
+
 - [x] Add the [LiveKit Cloud speech bridge](LIVEKIT.md). Verify interrupted replies offline and hands-free corrections, session cleanup and review in mocked browsers.
 - [ ] Verify streaming, interruption latency and native-language readback on a deployed worker with outbound calling disabled.
 

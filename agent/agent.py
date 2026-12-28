@@ -10,10 +10,11 @@ from livekit.plugins import sarvam
 
 server = AgentServer()
 greetings = {
-    "en-IN": "Hi, I'm Tofu. What should I ask about?",
+    "en-IN": "Namaste, I'm Tofu. What can I help you with?",
     "hi-IN": "नमस्ते, मैं टोफू हूँ। क्या पता करना है?",
     "mr-IN": "नमस्कार, मी टोफू. काय विचारायचं आहे?",
 }
+languages = set(greetings) | {"bn-IN", "gu-IN", "kn-IN", "ml-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
 
 
 def settings(metadata):
@@ -26,11 +27,19 @@ def settings(metadata):
 
 
 class Tofu(Agent):
-    def __init__(self, participant, identity):
+    def __init__(self, participant, identity, adaptive=False):
         super().__init__(instructions="Speak only the reviewed planner prompts.")
         self.participant = participant
         self.identity = identity
         self.generation = 0
+        self.adaptive = adaptive
+        self.detected = None
+
+    def transcribed(self, event):
+        if event.is_final:
+            code = str(event.language or "").split("-")[0].lower()
+            detected = ("od" if code == "or" else code) + "-IN"
+            self.detected = detected if detected in languages else None
 
     def state_changed(self, event):
         if event.new_state == "speaking":
@@ -44,26 +53,34 @@ class Tofu(Agent):
         if not text:
             raise StopResponse()
         try:
+            payload = json.dumps({"text": text, "language": self.detected}, ensure_ascii=False)
             answer = await self.participant.perform_rpc(
-                destination_identity=self.identity, method="tofu.turn",
-                payload=text, response_timeout=25.0,
+                destination_identity=self.identity, method="tofu.turn.v2" if self.adaptive else "tofu.turn",
+                payload=payload if self.adaptive else text, response_timeout=25.0,
             )
+            if self.adaptive and answer:
+                reply = json.loads(answer)
+                if reply["language"] not in languages or not isinstance(reply["speech"], str):
+                    raise ValueError("Invalid speech response")
+                answer = reply["speech"]
         except Exception:
             self.session.shutdown(drain=False)
             raise StopResponse() from None
         # Preserve the planner update but never read an outdated answer over a correction.
         if (current == self.generation and self.session.user_state != "speaking"
                 and answer.strip() and len(answer) <= 300):
+            if self.adaptive:
+                self.session.tts.update_options(target_language_code=reply["language"])
             self.session.say(answer, allow_interruptions=True, add_to_chat_ctx=False)
         raise StopResponse()
 
 
-def make_session(language):
+def make_session(language, adaptive=True):
     return AgentSession(
-        stt=sarvam.STTRealtime(model="saaras:v4", language=language,
+        stt=sarvam.STTRealtime(model="saaras:v4", language="auto" if adaptive else language,
                                mode="codemix", stream_type="fast"),
         tts=sarvam.TTS(model="bulbul:v3", target_language_code=language,
-                       speaker="shubh", speech_sample_rate=22050),
+                       speaker="simran", speech_sample_rate=22050),
         turn_handling={"turn_detection": "stt", "interruption": {
             "enabled": True, "resume_false_interruption": False,
         }},
@@ -77,8 +94,10 @@ async def entrypoint(ctx: agents.JobContext):
     logging.getLogger("livekit.agents").setLevel(logging.WARNING)
     await ctx.connect()
     await asyncio.wait_for(ctx.wait_for_participant(identity=identity), timeout=30)
-    session = make_session(language)
-    assistant = Tofu(ctx.room.local_participant, identity)
+    adaptive = json.loads(ctx.job.metadata).get("protocol") == 2
+    session = make_session(language, adaptive)
+    assistant = Tofu(ctx.room.local_participant, identity, adaptive)
+    session.on("user_input_transcribed", assistant.transcribed)
     session.on("user_state_changed", assistant.state_changed)
     await session.start(room=ctx.room, agent=assistant, record=False)
     timer = asyncio.get_running_loop().call_later(300, lambda: session.shutdown(drain=False))

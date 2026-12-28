@@ -1,5 +1,6 @@
 import { voiceTurn, voiceReply } from "../src/domain/voice-turn.ts";
 import { LiveDialogue } from "../src/domain/live-dialogue.ts";
+import { replyLanguage, livePrompt } from "../src/domain/live-languages.ts";
 import { configured, issueRoom, voiceChecks } from "../src/server/livekit.ts";
 import { TokenVerifier } from "livekit-server-sdk";
 import { plan } from "../src/domain/planning.ts";
@@ -52,7 +53,7 @@ test("Bulbul receives only the summary and synthesis settings", async () => {
   const service = speechProvider(config, async (url, init) => {
     assert.equal(url, "https://api.sarvam.ai/text-to-speech");
     assert.deepEqual(JSON.parse(init.body), {
-      text:"सारांश", language_code:"hi-IN", model:"bulbul:v3", speaker:"shubh",
+      text:"सारांश", language_code:"hi-IN", model:"bulbul:v3", speaker:"simran",
       speech_sample_rate:16000, output_audio_codec:"wav",
     });
     return Response.json({ audios:[Buffer.from(bytes).toString("base64")] });
@@ -88,6 +89,35 @@ test("strict WAV bounds reject empty, silent, spoofed and overlong recordings", 
 
 const now = new Date("2026-12-26T19:45:00Z");
 const adapter = {provider:"fixture",extract:fixture};
+test("Romanized Hindi identity questions speak back without planning an enquiry",async()=>{
+  let updates=0;
+  const dialogue=new LiveDialogue("en-IN",async()=>{updates++;throw Error();});
+  for(const [text,expected] of [["Rob kon hai?",/किस Rob/],["Aap kaun ho?",/टोफू/]]){
+    const language=replyLanguage(text,"en-IN","en-IN");
+    assert.equal(language,"hi-IN");
+    assert.match((await dialogue.reply(text,language)).speech,expected);
+  }
+  assert.equal(updates,0);
+  assert.equal(replyLanguage("mala printer pahije","en-IN","hi-IN"),"mr-IN");
+  assert.equal(replyLanguage("Jalgaon","en-IN","mr-IN"),"mr-IN");
+});
+test("live prompts switch languages while keeping exact facts and independent call language",async()=>{
+  const dialogue=new LiveDialogue("en-IN",(text,previous)=>previous?reply(previous,text):start(text,"मराठी"));
+  assert.match((await dialogue.reply("Epson L5321 price","ta-IN")).speech,/ஊர்/);
+  assert.match((await dialogue.reply("Jalgaon","gu-IN")).speech,/કિંમત/);
+  for (const [code,yes] of Object.entries({"bn-IN":"হ্যাঁ","gu-IN":"હા","kn-IN":"ಹೌದು","ml-IN":"അതെ",
+    "od-IN":"ହଁ","pa-IN":"ਹਾਂ","ta-IN":"ஆம்","te-IN":"అవును"})){
+    assert.equal(voiceReply(yes),"yes");
+    assert.equal(replyLanguage("test",code,"hi-IN"),code);
+    const spoken=livePrompt(await start("Epson L5321 price in Jalgaon"),code);
+    assert.match(spoken.speech,/Epson L5321/);
+    assert.match(spoken.speech,/Jalgaon/);
+    assert.doesNotMatch(spoken.speech,/Did I get/);
+  }
+  const {review}=await dialogue.reply("હા","gu-IN");
+  assert.equal(review.businessLanguage,"मराठी");
+  assert.equal(review.area,"Jalgaon");
+});
 test("cloud rooms are private, short lived and scoped to the microphone",async()=>{
   const settings={NODE_ENV:"production",TOFU_VOICE_AGENT:"livekit",LIVEKIT_URL:"wss://offline.livekit.cloud",
     LIVEKIT_API_KEY:"offline",LIVEKIT_API_SECRET:"offline".repeat(6)};
@@ -107,7 +137,7 @@ test("cloud rooms are private, short lived and scoped to the microphone",async()
   assert.ok(grants.exp<=Date.now()/1000+91);
   const [agent]=grants.roomConfig.agents;
   assert.equal(agent.agentName,"tofu");
-  assert.deepEqual(JSON.parse(agent.metadata),{identity:grants.sub,language:"hi-IN"});
+  assert.deepEqual(JSON.parse(agent.metadata),{identity:grants.sub,language:"hi-IN",protocol:2});
 });
 test("hands-free turns reuse the plan, accept corrections and terminate at review",async()=>{
   const dialogue=new LiveDialogue("hi-IN",(text,previous)=>previous?reply(previous,text):start(text));

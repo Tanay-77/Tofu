@@ -1,0 +1,111 @@
+import type { Enquiry } from "./enquiry.ts";
+import type { Language } from "./speech.ts";
+import { subjectOf, voiceTurn } from "./voice-turn.ts";
+
+type Copy = {
+  questions: Record<Enquiry["missingFields"][number],string>;
+  confirm:string; change:string; retry:string; more:string;
+  price:string; availability:string; details:string; required:string; preferred:string;
+  before:string; after:string; at:string; between:string;
+};
+
+const regional = {
+  "bn-IN":{
+    questions:{subject:"কী বিষয়ে জানতে চান?",model:"কোন মডেল?",area:"কোন শহর বা এলাকায়?",conflict:"কত টাকার মধ্যে?",date:"কোন তারিখে?",time:"কটা নাগাদ, সকাল না সন্ধ্যা?",duration:"কতক্ষণ কোর্ট লাগবে?"},
+    confirm:"ঠিক বুঝেছি?",change:"কী বদলাতে চান?",retry:"আর একবার বলবেন?",more:"পর্দায় সব তথ্য দেখে নিন।",
+    price:"দাম",availability:"পাওয়া যাবে কি না",details:"তথ্য",required:"শর্ত",preferred:"পছন্দ",
+    before:"$1 এর আগে",after:"$1 এর পরে",at:"$1 টায়",between:"$1 থেকে $2",
+  },
+  "gu-IN":{
+    questions:{subject:"શેના વિશે પૂછવું છે?",model:"કયું મોડેલ?",area:"કયા શહેર કે વિસ્તારમાં?",conflict:"કેટલા રૂપિયા સુધી?",date:"કઈ તારીખે?",time:"કેટલા વાગ્યે, સવારે કે સાંજે?",duration:"કેટલા સમય માટે કોર્ટ જોઈએ છે?"},
+    confirm:"હું બરાબર સમજી?",change:"શું બદલવું છે?",retry:"ફરી કહેશો?",more:"સ્ક્રીન પર વિગતો તપાસો.",
+    price:"કિંમત",availability:"ઉપલબ્ધતા",details:"માહિતી",required:"શરત",preferred:"પસંદગી",
+    before:"$1 પહેલાં",after:"$1 પછી",at:"$1 વાગ્યે",between:"$1 થી $2",
+  },
+  "kn-IN":{
+    questions:{subject:"ಯಾವ ವಿಷಯದ ಬಗ್ಗೆ ಕೇಳಲಿ?",model:"ಯಾವ ಮಾದರಿ?",area:"ಯಾವ ಊರು ಅಥವಾ ಪ್ರದೇಶ?",conflict:"ಎಷ್ಟು ರೂಪಾಯಿಯವರೆಗೆ?",date:"ಯಾವ ದಿನಾಂಕ?",time:"ಎಷ್ಟು ಗಂಟೆಗೆ, ಬೆಳಿಗ್ಗೆ ಅಥವಾ ಸಂಜೆ?",duration:"ಕೋರ್ಟ್ ಎಷ್ಟು ಹೊತ್ತು ಬೇಕು?"},
+    confirm:"ನಾನು ಸರಿಯಾಗಿ ಅರ್ಥಮಾಡಿಕೊಂಡೆನಾ?",change:"ಏನು ಬದಲಾಯಿಸಬೇಕು?",retry:"ಮತ್ತೊಮ್ಮೆ ಹೇಳುತ್ತೀರಾ?",more:"ಪರದೆಯ ಮೇಲೆ ವಿವರಗಳನ್ನು ನೋಡಿ.",
+    price:"ಬೆಲೆ",availability:"ಲಭ್ಯತೆ",details:"ಮಾಹಿತಿ",required:"ಷರತ್ತು",preferred:"ಆದ್ಯತೆ",
+    before:"$1 ಮೊದಲು",after:"$1 ನಂತರ",at:"$1 ಗಂಟೆಗೆ",between:"$1 ರಿಂದ $2 ವರೆಗೆ",
+  },
+  "ml-IN":{
+    questions:{subject:"എന്തിനെക്കുറിച്ചാണ് ചോദിക്കേണ്ടത്?",model:"ഏത് മോഡൽ?",area:"ഏത് നഗരത്തിൽ അല്ലെങ്കിൽ സ്ഥലത്ത്?",conflict:"എത്ര രൂപ വരെ?",date:"ഏത് തീയതിയിൽ?",time:"എത്ര മണിക്ക്, രാവിലെയോ വൈകിട്ടോ?",duration:"എത്ര നേരത്തേക്ക് കോർട്ട് വേണം?"},
+    confirm:"ഞാൻ ശരിയായി മനസ്സിലാക്കിയോ?",change:"എന്താണ് മാറ്റേണ്ടത്?",retry:"ഒന്നുകൂടി പറയാമോ?",more:"സ്ക്രീനിൽ വിവരങ്ങൾ പരിശോധിക്കുക.",
+    price:"വില",availability:"ലഭ്യത",details:"വിവരങ്ങൾ",required:"നിബന്ധന",preferred:"മുൻഗണന",
+    before:"$1 ന് മുമ്പ്",after:"$1 ന് ശേഷം",at:"$1 മണിക്ക്",between:"$1 മുതൽ $2 വരെ",
+  },
+  "od-IN":{
+    questions:{subject:"କେଉଁ ବିଷୟରେ ପଚାରିବି?",model:"କେଉଁ ମଡେଲ୍?",area:"କେଉଁ ସହର ବା ଅଞ୍ଚଳରେ?",conflict:"କେତେ ଟଙ୍କା ଭିତରେ?",date:"କେଉଁ ତାରିଖରେ?",time:"କେତେ ବେଳେ, ସକାଳେ ନା ସନ୍ଧ୍ୟାରେ?",duration:"କେତେ ସମୟ ପାଇଁ କୋର୍ଟ ଦରକାର?"},
+    confirm:"ମୁଁ ଠିକ୍ ବୁଝିଲି ତ?",change:"କଣ ବଦଳାଇବାକୁ ଚାହାନ୍ତି?",retry:"ଆଉ ଥରେ କହିବେ?",more:"ସ୍କ୍ରିନରେ ବିବରଣୀ ଦେଖନ୍ତୁ।",
+    price:"ଦାମ",availability:"ଉପଲବ୍ଧତା",details:"ତଥ୍ୟ",required:"ସର୍ତ୍ତ",preferred:"ପସନ୍ଦ",
+    before:"$1 ପୂର୍ବରୁ",after:"$1 ପରେ",at:"$1 ରେ",between:"$1 ରୁ $2",
+  },
+  "pa-IN":{
+    questions:{subject:"ਕਿਸ ਬਾਰੇ ਪੁੱਛਾਂ?",model:"ਕਿਹੜਾ ਮਾਡਲ?",area:"ਕਿਹੜੇ ਸ਼ਹਿਰ ਜਾਂ ਇਲਾਕੇ ਵਿੱਚ?",conflict:"ਕਿੰਨੇ ਰੁਪਏ ਤੱਕ?",date:"ਕਿਹੜੀ ਤਾਰੀਖ਼ ਨੂੰ?",time:"ਕਿੰਨੇ ਵਜੇ, ਸਵੇਰੇ ਜਾਂ ਸ਼ਾਮ?",duration:"ਕਿੰਨੇ ਸਮੇਂ ਲਈ ਕੋਰਟ ਚਾਹੀਦਾ ਹੈ?"},
+    confirm:"ਕੀ ਮੈਂ ਠੀਕ ਸਮਝੀ?",change:"ਕੀ ਬਦਲਣਾ ਹੈ?",retry:"ਦੁਬਾਰਾ ਦੱਸੋਗੇ?",more:"ਸਕ੍ਰੀਨ ਉੱਤੇ ਵੇਰਵੇ ਵੇਖੋ।",
+    price:"ਕੀਮਤ",availability:"ਉਪਲਬਧਤਾ",details:"ਜਾਣਕਾਰੀ",required:"ਸ਼ਰਤ",preferred:"ਪਸੰਦ",
+    before:"$1 ਤੋਂ ਪਹਿਲਾਂ",after:"$1 ਤੋਂ ਬਾਅਦ",at:"$1 ਵਜੇ",between:"$1 ਤੋਂ $2 ਤੱਕ",
+  },
+  "ta-IN":{
+    questions:{subject:"எதைப் பற்றி விசாரிக்க வேண்டும்?",model:"எந்த மாடல்?",area:"எந்த ஊர் அல்லது பகுதியில்?",conflict:"எத்தனை ரூபாய் வரை?",date:"எந்த தேதியில்?",time:"எத்தனை மணிக்கு, காலையா மாலையா?",duration:"எவ்வளவு நேரம் கோர்ட் வேண்டும்?"},
+    confirm:"நான் சரியாகப் புரிந்துகொண்டேனா?",change:"எதை மாற்ற வேண்டும்?",retry:"மீண்டும் சொல்ல முடியுமா?",more:"திரையில் விவரங்களைப் பாருங்கள்.",
+    price:"விலை",availability:"கிடைக்குமா",details:"விவரங்கள்",required:"நிபந்தனை",preferred:"விருப்பம்",
+    before:"$1 க்கு முன்",after:"$1 க்குப் பின்",at:"$1 மணிக்கு",between:"$1 முதல் $2 வரை",
+  },
+  "te-IN":{
+    questions:{subject:"దేని గురించి అడగాలి?",model:"ఏ మోడల్?",area:"ఏ నగరం లేదా ప్రాంతంలో?",conflict:"ఎన్ని రూపాయల వరకు?",date:"ఏ తేదీన?",time:"ఎన్ని గంటలకు, ఉదయమా సాయంత్రమా?",duration:"కోర్టు ఎంతసేపు కావాలి?"},
+    confirm:"నేను సరిగ్గా అర్థం చేసుకున్నానా?",change:"ఏం మార్చాలి?",retry:"మళ్లీ చెప్పగలరా?",more:"తెరపై వివరాలు చూడండి.",
+    price:"ధర",availability:"లభ్యత",details:"వివరాలు",required:"షరతు",preferred:"ప్రాధాన్యత",
+    before:"$1 ముందు",after:"$1 తర్వాత",at:"$1 గంటలకు",between:"$1 నుంచి $2 వరకు",
+  },
+} satisfies Record<string,Copy>;
+
+export type LiveLanguage = Language | keyof typeof regional;
+export function replyLanguage(text:string,detected:string|null,previous:LiveLanguage):LiveLanguage {
+  if (detected && Object.hasOwn(regional,detected)) return detected as keyof typeof regional;
+  // Romanized Hindi/Marathi can arrive labelled English in code-mixed turns.
+  if (/\b(?:mala|ahe|aahe|pahije|kon ahes|kiti|kay)\b/i.test(text) ||
+      /आहे|पाहिजे|मला|कोण|किती|काय/.test(text)) return "mr-IN";
+  if (/\b(?:kaun|kon|kya|kaise|mujhe|chahiye|bolo|batao|hai|hain|hoon)\b/i.test(text) ||
+      /कौन|क्या|मुझे|चाहिए|है|हो तुम/.test(text)) return "hi-IN";
+  if (detected==="hi-IN" || detected==="mr-IN") return detected;
+  if (/[\u0900-\u097f]/u.test(text)) return previous==="mr-IN"?"mr-IN":"hi-IN";
+  if (detected==="en-IN" && text.trim().split(/\s+/).length>1) return detected;
+  return previous;
+}
+
+export function introduction(text:string,language:LiveLanguage) {
+  const input = text.toLowerCase().trim().replace(/[.!?।]+$/u,"").trim();
+  if (/^(?:namaste|नमस्ते|नमस्कार|hi|hello|हेलो)$/u.test(input)) {
+    if (language==="mr-IN") return "नमस्कार, मी टोफू. काय विचारायचं आहे?";
+    if (language==="hi-IN") return "नमस्ते, मैं टोफू हूँ। क्या पता करना है?";
+    const local = regionalCopy(language);
+    if (local) return local.questions.subject;
+  }
+  if (/^(?:who are you|what is your name|what's your name|hello|hi|hey tofu)$/.test(input))
+    return "I'm Tofu. I can check prices and availability. What should I ask about?";
+  if (/^(?:(?:aap|tum|tu|tofu|आप|तुम|तू|टोफू) )?(?:kon|kaun|कौन|कोन) (?:ho|hai|hain|हो|है|हैं)$/.test(input))
+    return "मैं टोफू हूँ। मैं कीमत या उपलब्धता पूछ सकती हूँ। आपको क्या पता करना है?";
+  if (/^(?:तू कोण आहेस|तुम्ही कोण आहात|tu kon ahes|tumhi kon ahat)$/.test(input))
+    return "मी टोफू आहे. मी किंमत किंवा उपलब्धता विचारू शकते. काय विचारायचं आहे?";
+  const person = text.trim().match(/^([\p{L}\p{M}.'-]+)\s+(?:kon|kaun|कौन|कोन)\s+(?:hai|है|हैं)[?.!।]*$/iu);
+  if (language==="hi-IN" && person) return "आप किस "+person[1]+" की बात कर रहे हैं?";
+}
+export function regionalCopy(language:LiveLanguage) {
+  return language==="en-IN" || language==="hi-IN" || language==="mr-IN" ? undefined : regional[language];
+}
+
+export function livePrompt(plan:Enquiry,language:LiveLanguage) {
+  if (language==="en-IN" || language==="hi-IN" || language==="mr-IN") return voiceTurn(plan,language);
+  const c = regional[language];
+  const w = plan.timeWindow;
+  const time = w && c[w.relation].replace("$1",w.from ?? w.until ?? "").replace("$2",w.until ?? "");
+  const date = plan.date && new Intl.DateTimeFormat(language==="od-IN"?"or-IN":language,
+    {dateStyle:"long",timeZone:"UTC"}).format(new Date(plan.date+"T00:00:00Z"));
+  const question = c.questions[plan.missingFields[0]] ?? c.confirm;
+  const summary = [plan.area,subjectOf(plan),plan.subject && c[plan.intent],date,time,
+    plan.mandatory.length && c.required+" · "+plan.mandatory.join(", "),
+    plan.preferences.length && c.preferred+" · "+plan.preferences.join(", ")].filter(Boolean).join(", ");
+  const text = (summary ? summary+". " : "")+question;
+  return {text,speech:text.length<=300?text:c.more+" "+question};
+}
