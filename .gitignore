@@ -14,3 +14,7 @@ test-results/
 *.db
 *.db-*
 .vercel/
+__pycache__/
+.venv/
+agent/livekit.toml
+agent/*.env

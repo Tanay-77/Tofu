@@ -10,10 +10,10 @@ import { Button } from "./ui/primitives";
 type Command = z.infer<typeof commandSchema>;
 export type Start = Extract<Command, { type: "start" }>;
 
-async function submit(command: Command) {
+export async function submit(command: Command, signal?:AbortSignal) {
   const response = await fetch("/api/plan", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(command),
+    body: JSON.stringify(command), signal,
   });
   if (!response.ok) throw new Error();
   return enquirySchema.parse(await response.json());
@@ -95,14 +95,14 @@ function Editor({ start, plan, save, busy }: {
   );
 }
 
-export function Planner({ start, reset, browserDemo, session }: { session?:VoiceSession; start: Start; reset: () => void; browserDemo:boolean }) {
-  const [plan, setPlan] = useState<Enquiry>();
+export function Planner({ start, reset, browserDemo, session, confirmed }: { confirmed?:Enquiry; session?:VoiceSession; start: Start; reset: () => void; browserDemo:boolean }) {
+  const [plan, setPlan] = useState<Enquiry | undefined>(confirmed);
   const [answer, setAnswer] = useState("");
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(!confirmed);
   const [editing, setEditing] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
+  const [reviewing, setReviewing] = useState(!!confirmed);
   const [failed, setFailed] = useState(false);
-  const started = useRef(false);
+  const started = useRef(!!confirmed);
   async function run(cmd: Command) {
     setBusy(true);
     try {

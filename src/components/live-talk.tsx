@@ -1,0 +1,175 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { AudioLines } from "lucide-react";
+import { z } from "zod";
+import type { Enquiry } from "@/domain/enquiry";
+import { LiveDialogue } from "@/domain/live-dialogue";
+import { languages, type Language } from "@/domain/speech";
+import { submit, type Start } from "./planner";
+import { Dialog } from "./ui/dialog";
+import { Button } from "./ui/primitives";
+
+const ticket = z.strictObject({
+  url:z.string().regex(/^wss:\/\/[a-z0-9-]+\.livekit\.cloud$/i),token:z.string().min(1),
+});
+type Props = {
+  language: Language; businessLanguage:Start["businessLanguage"]; external:boolean;
+  onReview:(start:Start,plan:Enquiry)=>void; onExit:(text:string)=>void;
+};
+
+export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Props) {
+  const active = useRef<AbortController|null>(null);
+  const [status,setStatus] = useState("");
+  const [error,setError] = useState("");
+  const [heard,setHeard] = useState("");
+  const [prompt,setPrompt] = useState("");
+  const [elapsed,setElapsed] = useState(0);
+  const [level,setLevel] = useState(0);
+  const [unlock,setUnlock] = useState<(()=>void)|null>(null);
+  function end() {
+    active.current?.abort();
+    active.current = null;
+    setStatus("");
+    setUnlock(null);
+  }
+  useEffect(()=>{
+    function hidden() { if (document.hidden) end(); }
+    document.addEventListener("visibilitychange",hidden);
+    window.addEventListener("pagehide",end);
+    window.addEventListener("popstate",end);
+    return ()=>{
+      document.removeEventListener("visibilitychange",hidden);
+      window.removeEventListener("pagehide",end);
+      window.removeEventListener("popstate",end);
+      active.current?.abort();
+    };
+  },[]);
+
+  async function begin() {
+    if (active.current) return;
+    const controller = active.current = new AbortController();
+    const {signal} = controller;
+    setError(""); setHeard(""); setPrompt(""); setElapsed(0); setLevel(0);
+    setStatus("Connecting…");
+    let original:Start|undefined;
+    let latest = "";
+    function fail(message:string) {
+      if (signal.aborted) return;
+      end();
+      setError(message);
+      onExit([original?.text, latest !== original?.text ? latest : ""].filter(Boolean).join(" "));
+    }
+    const deadline = window.setTimeout(()=>fail("Connection timed out. Check the cloud agent and try again."),45000);
+    signal.addEventListener("abort",()=>clearTimeout(deadline));
+    try {
+      const [sdk,response] = await Promise.all([import("livekit-client"),fetch("/api/voice-room",{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({language}),signal,
+      })]);
+      if (response.status===403) return fail("Sign in through Test Call Setup first.");
+      if (response.status===429) return fail("Please wait a minute before starting another conversation.");
+      if (!response.ok) throw new Error();
+      const {url,token} = ticket.parse(await response.json());
+      if (signal.aborted) return;
+      const room = new sdk.Room();
+      const audio = new Audio();
+      audio.autoplay = true;
+      let connected = false;
+      signal.addEventListener("abort",()=>{
+        audio.pause();
+        audio.srcObject = null;
+        room.removeAllListeners();
+        void room.disconnect();
+      });
+      const dialogue = new LiveDialogue(language,async (text,previous)=>{
+        original ??= {type:"start",text,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+          businessLanguage,responseLanguage:"English"};
+        const plan = await submit(previous ? {type:"answer",previous,text} : original,signal);
+        if (plan.provider !== (external ? "sarvam" : "fixture")) throw new Error();
+        return plan;
+      });
+      room.localParticipant.registerRpcMethod("tofu.turn",async ({callerIdentity,payload})=>{
+        if (signal.aborted || !room.remoteParticipants.get(callerIdentity)?.isAgent) throw new Error();
+        if (/^(stop|end conversation|stop listening|बस करो|बंद करो|थांब|थांबा|बंद करा)[.!।]*$/iu.test(payload.trim())) {
+          end();
+          return "";
+        }
+        latest = payload.trim();
+        setHeard(latest);
+        setStatus("Thinking…");
+        try {
+          const next = await dialogue.reply(latest);
+          if (signal.aborted) return "";
+          if ("review" in next && next.review && original) {
+            end();
+            onReview(original,next.review);
+            return "";
+          }
+          if (!("speech" in next)) throw new Error();
+          setPrompt(next.text);
+          setStatus("Listening");
+          return next.speech;
+        } catch {
+          fail("Couldn’t verify that turn. Check the transcript or try again.");
+          return "";
+        }
+      });
+      room.on(sdk.RoomEvent.TrackSubscribed,(track,_,participant)=>{
+        if (!participant.isAgent || track.kind!==sdk.Track.Kind.Audio || signal.aborted) return;
+        connected = true;
+        clearTimeout(deadline);
+        track.attach(audio);
+        setStatus("Listening");
+        function resume() {
+          void audio.play().then(()=>{if (!signal.aborted) setUnlock(null);})
+            .catch(()=>{if (!signal.aborted) setUnlock(()=>resume);});
+        }
+        resume();
+      });
+      room.on(sdk.RoomEvent.ParticipantDisconnected,p=>{
+        if (p.isAgent) fail("Voice agent disconnected. Try again or type instead.");
+      });
+      room.on(sdk.RoomEvent.Disconnected,()=>fail("Voice session ended. Try again or type instead."));
+      setStatus("Allow microphone");
+      const mic = await sdk.createLocalAudioTrack({echoCancellation:true,noiseSuppression:true,autoGainControl:true});
+      if (signal.aborted) return mic.stop();
+      signal.addEventListener("abort",()=>mic.stop());
+      mic.on(sdk.TrackEvent.Ended,()=>fail("Microphone stopped."));
+      setStatus("Joining Tofu…");
+      const since = Date.now();
+      const interval = window.setInterval(()=>{
+        const seconds = Math.floor((Date.now()-since)/1000);
+        setElapsed(seconds);
+        setLevel(room.localParticipant.audioLevel);
+        if (seconds>=300) fail("Five-minute conversation ended.");
+      },200);
+      signal.addEventListener("abort",()=>clearInterval(interval));
+      await room.connect(url,token);
+      if (signal.aborted) return void room.disconnect();
+      await room.localParticipant.publishTrack(mic,{source:sdk.Track.Source.Microphone});
+      if (!signal.aborted && !connected) setStatus("Waiting for Tofu…");
+    } catch (e) {
+      fail(e instanceof DOMException && e.name==="NotAllowedError" ?
+        "Allow microphone access or type instead." : "Can’t connect to Tofu. Try again or type instead.");
+    }
+  }
+
+  return <div className="mb-3">
+    <Button className="primary px-5" onClick={begin}><AudioLines size={20}/> Talk to Tofu</Button>
+    <p className="text-sm text-muted mt-2">{process.env.NODE_ENV==="development" ? "Mock room" : "LiveKit + Sarvam"} · {languages[language]} · {external?"Sarvam planning":"Demo planning"} · Mic stays on and sends each turn</p>
+    {error && <p role="alert">{error}</p>}
+    {status && <Dialog title="Talk to Tofu" onClose={end}>
+      <div className="grid gap-4 text-left">
+        <div className="flex items-center gap-3"><span role="status">{status}</span>
+          <meter aria-label="Microphone level" min={0} max={1} value={level}/>
+          {Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,"0")}
+        </div>
+        {heard && <p className="bubble">{heard}</p>}
+        <p lang={language}>{prompt || "Speak naturally. You can interrupt anytime."}</p>
+        {unlock && <Button className="primary" onClick={unlock}>Enable speaker</Button>}
+        <p className="text-sm text-muted">Mic stays on for up to 5 minutes. Yes opens review only.</p>
+        <Button className="reset" onClick={end}>End conversation</Button>
+      </div>
+    </Dialog>}
+  </div>;
+}

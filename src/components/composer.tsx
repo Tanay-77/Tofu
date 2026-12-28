@@ -3,6 +3,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, CalendarDays, ChevronDown, Dumbbell, Globe2, Mic, ShoppingBag, Square, X } from "lucide-react";
 import { languages, type Language } from "@/domain/speech";
+import type { Enquiry } from "@/domain/enquiry";
+import { LiveTalk } from "./live-talk";
 import type { VoiceSession } from "@/domain/voice-turn";
 import { Dialog } from "./ui/dialog";
 import { useVoiceInput } from "./voice-input";
@@ -14,7 +16,7 @@ import type { Plan } from "@/domain/task";
 
 const icons = [ShoppingBag, CalendarDays, Dumbbell];
 
-export function Composer({ onSubmit, onPlan, external }: { external: boolean; onPlan: (start: Start, session?: VoiceSession) => void; onSubmit: (plan: Plan) => void }) {
+export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:boolean; external: boolean; onPlan: (start: Start, session?: VoiceSession, plan?:Enquiry) => void; onSubmit: (plan: Plan) => void }) {
   const [draft, setDraft] = useState("");
   const [language, setLanguage] = useState<NonNullable<Start["businessLanguage"]>>("English");
   const [sample, setSample] = useState("");
@@ -49,6 +51,9 @@ export function Composer({ onSubmit, onPlan, external }: { external: boolean; on
 
   return (
     <div className="composer-area">
+      {realtime && !recording && !request && <LiveTalk language={spoken} businessLanguage={language} external={external}
+        onReview={(start,plan)=>onPlan(start,{language:spoken,readAloud:false},plan)}
+        onExit={text=>{if (text) {setDraft(text);setTranscript("live");}}} />}
       <form className="composer" onSubmit={event => {
         event.preventDefault();
         if (blocked) return;
@@ -94,7 +99,7 @@ export function Composer({ onSubmit, onPlan, external }: { external: boolean; on
       </form>
       {settings && <Dialog title="Languages" onClose={() => setSettings(false)}>
         <div className="grid gap-3 text-left">
-          {speech.transcription && <label className="language-option">I speak
+          {(speech.transcription || realtime) && <label className="language-option">I speak
             <select aria-label="Spoken language" value={spoken} onChange={e => {
                 const next = e.target.value as Language;
                 setSpoken(next);

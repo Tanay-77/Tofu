@@ -1,0 +1,59 @@
+# Hands-free Tofu on LiveKit Cloud
+
+The website stays on Vercel. LiveKit Cloud runs the Python voice worker in [agent](agent/) while your computer is off. The worker uses Sarvam directly for speech. The existing Tofu planner handles intent, follow-ups and corrections. The worker has no telephony tools, Supabase access or approval credentials. Bolna still handles separately approved test calls.
+
+## One-time setup
+
+1. Use a dedicated [LiveKit Cloud project](https://cloud.livekit.io/) with a free agent deployment slot. Avoid sharing a project with a different automatically dispatched agent. Get the project WebSocket URL and create an API key pair under project settings. Store the secret privately.
+2. Open PowerShell in the Tofu repository. The [LiveKit CLI](https://docs.livekit.io/reference/developer-tools/livekit-cli/) is already installed on the original Windows workstation. Use the browser sign-in and select the Tofu project. If you have multiple projects, check the active one with `lk project list`.
+   
+   ```powershell
+   Set-Location .\agent
+   lk cloud auth
+   notepad .env.local
+   ```
+
+3. Save **only** the following line in `agent/.env.local`, replacing the placeholder with your Sarvam key. Ensure the filename has no .txt suffix. Don't use Tofu's root .env for this upload. Keep all secrets out of Git, screenshots and support messages.
+
+   ```dotenv
+   SARVAM_API_KEY=replace_with_your_key
+   ```
+
+4. Run these commands from the same agent directory. Choose a nearby available region when prompted. LiveKit provides its own connection credentials to the worker. Keep the generated livekit.toml locally for future deployments.
+
+   ```powershell
+   lk agent create --secrets-file=.env.local
+   lk agent status
+   ```
+
+   Wait until the deployment is running. On later code changes use `lk agent deploy`. To rotate the speech secret use `lk agent update-secrets --secrets-file=.env.local`. The secret file can be removed securely after upload. See [deployment](https://docs.livekit.io/deploy/agents/start/) and [secrets](https://docs.livekit.io/deploy/agents/secrets/).
+
+5. In Vercel → Tofu → Settings → Environment Variables, set these for **Production only**. Keep existing Supabase, pilot and Bolna settings. Use the same LiveKit project as the worker. Use the wss URL without a trailing slash. Do not prefix anything with NEXT_PUBLIC_.
+
+   ```dotenv
+   TOFU_VOICE_AGENT=livekit
+   LIVEKIT_URL=wss://your-project.livekit.cloud
+   LIVEKIT_API_KEY=replace_with_project_key
+   LIVEKIT_API_SECRET=replace_with_project_secret
+   TOFU_PLANNER=sarvam
+   SARVAM_API_KEY=replace_with_your_key
+   TOFU_SPEECH=sarvam
+   ```
+
+   TOFU_SPEECH controls the separate tap-to-record microphone and summary playback. TOFU_PLANNER=sarvam enables [Sarvam structured planning](https://docs.sarvam.ai/api/token-factory/chat-completions). Without it the default is labelled demo planning. Deploy the updated Tofu code to Vercel Production after saving. Leave TOFU_LIVE_CALLS_ENABLED=false for a speech-only test. Signing in is sufficient for voice. No phone consent or call budget is needed to talk.
+
+## Verify without calling
+
+1. Open the production HTTPS site. Sign in via Test Call Setup. Under the globe choose Hindi for I speak and Marathi for Tofu calls in. Leave the text box empty and press **Talk to Tofu**. Grant mic permission. If audio is blocked press Enable speaker.
+2. Ask “Epson L3251 ka price pata karo”. Answer “Jalgaon” when asked for the city. Interrupt the spoken reply with “Actually in Pune”. Verify that playback stops, the next readback says Pune and the model stays intact. No second mic tap should be needed. Check English and Marathi separately. Headphones help if your speakers feed back into the mic.
+3. Say “हाँ” only when the facts are correct. Verify the room closes and the mic indicator clears. Inspect the questions, language and masked recipient. Stop at review. Do not press the real call button.
+4. Repeat and press End conversation, switch tabs or deny the microphone. Confirm capture stops and typing remains available. If the button is missing check the production settings and deployment. For connection timeouts check that the agent is running in the same project, the Sarvam balance and streaming access, and the operator login. Use `lk agent status` from agent/. The deployment must have dispatch name `tofu`.
+5. To disable new sessions set TOFU_VOICE_AGENT=off and redeploy. End any existing room separately. The browser and agent each cap sessions at five minutes. Speech and model usage may incur fees.
+
+## Contract and boundaries
+
+- Same-origin POST /api/voice-room accepts just a language (en-IN, hi-IN, mr-IN) from an authenticated production pilot. [Room tokens](https://docs.livekit.io/frontends/authentication/tokens/) expire for joining after 90 seconds. They grant a random room and identity, microphone publishing, subscription and data for RPC. [Explicit dispatch](https://docs.livekit.io/agents/server/agent-dispatch/) carries only that identity and language. The issuance throttle is four per minute per server process, not a distributed spending cap.
+- The [Sarvam LiveKit plugin](https://docs.sarvam.ai/api/integration/build-voice-agent-with-live-kit) uses Saaras v4 streaming in codemix mode and Bulbul v3 with shubh at 22050 Hz. Server speech detection signals interruptions. The browser sends mic audio continuously during the session. The worker disables session recording and keeps no application transcript store. Check provider retention and billing settings before handling sensitive material.
+- Each final utterance invokes [LiveKit RPC](https://docs.livekit.io/transport/data/rpc/) `tofu.turn` on the original browser. Only the agent participant may submit turns. Up to 500 characters enter the existing validated planner per turn. The browser returns at most 300 characters of speech. Spoken agreement can only open review. A failed turn returns available request text to the editable composer. No fallback to simulated results occurs.
+- The separate manual microphone lets you check transcripts before submitting. Hands-free mode plans automatically after pauses. Use it only when comfortable sending speech to the providers. The approved contact review is still required for dialing.
+- Offline checks use `python agent/test_agent.py` with agent/requirements.txt installed, the Node speech tests and Playwright voice tests. Only development Playwright runs use the simulated room adapter. Never supply real credentials for tests.

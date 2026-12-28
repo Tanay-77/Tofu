@@ -1,4 +1,7 @@
 import { voiceTurn, voiceReply } from "../src/domain/voice-turn.ts";
+import { LiveDialogue } from "../src/domain/live-dialogue.ts";
+import { configured, issueRoom } from "../src/server/livekit.ts";
+import { TokenVerifier } from "livekit-server-sdk";
 import { plan } from "../src/domain/planning.ts";
 import { fixture } from "../src/domain/fixture-planner.ts";
 import { directory } from "../src/domain/discovery.ts";
@@ -85,6 +88,44 @@ test("strict WAV bounds reject empty, silent, spoofed and overlong recordings", 
 
 const now = new Date("2026-12-26T19:45:00Z");
 const adapter = {provider:"fixture",extract:fixture};
+test("cloud rooms are private, short lived and scoped to the microphone",async()=>{
+  const settings={NODE_ENV:"production",TOFU_VOICE_AGENT:"livekit",LIVEKIT_URL:"wss://offline.livekit.cloud",
+    LIVEKIT_API_KEY:"offline",LIVEKIT_API_SECRET:"offline".repeat(6)};
+  for (const override of [{LIVEKIT_API_SECRET:""},{CI:"true"},{VERCEL_ENV:"preview"},{NODE_ENV:"development"},
+    {LIVEKIT_URL:"wss://offline.livekit.cloud.invalid"},{TOFU_VOICE_AGENT:"off"}])
+    assert.equal(configured({...settings,...override}),false);
+  await assert.rejects(issueRoom(settings,"hi-IN",false));
+  const {token}=await issueRoom(settings,"hi-IN",true);
+  const grants=await new TokenVerifier(settings.LIVEKIT_API_KEY,settings.LIVEKIT_API_SECRET).verify(token);
+  assert.match(grants.video.room,/^tofu-/);
+  assert.deepEqual(grants.video.canPublishSources,["microphone"]);
+  assert.equal(grants.video.roomAdmin,undefined);
+  assert.ok(grants.exp<=Date.now()/1000+91);
+  const [agent]=grants.roomConfig.agents;
+  assert.equal(agent.agentName,"tofu");
+  assert.deepEqual(JSON.parse(agent.metadata),{identity:grants.sub,language:"hi-IN"});
+});
+test("hands-free turns reuse the plan, accept corrections and terminate at review",async()=>{
+  const dialogue=new LiveDialogue("hi-IN",(text,previous)=>previous?reply(previous,text):start(text));
+  assert.match((await dialogue.reply("Epson L3251 price")).speech,/किस शहर/);
+  assert.match((await dialogue.reply("हाँ")).speech,/किस शहर/);
+  assert.match((await dialogue.reply("Jalgaon")).speech,/Jalgaon/);
+  const correction=await dialogue.reply("नहीं");
+  assert.deepEqual(await dialogue.reply("हाँ"),correction);
+  await dialogue.reply("Actually in Pune");
+  const {review}=await dialogue.reply("हाँ");
+  assert.equal(review.originalRequest,"Epson L3251 price");
+  assert.equal(review.area,"Pune");
+  await assert.rejects(dialogue.reply("yes"));
+});
+test("invalid or concurrent voice turns cannot complete review",async()=>{
+  const dialogue=new LiveDialogue("en-IN",async()=>{throw Error("bad plan");});
+  await assert.rejects(dialogue.reply(" ".repeat(4)));
+  await assert.rejects(dialogue.reply("x".repeat(501)));
+  const failed=dialogue.reply("my request");
+  await Promise.all([assert.rejects(failed),assert.rejects(dialogue.reply("yes"))]);
+  assert.equal((await dialogue.reply("yes")).review,undefined);
+});
 const start = (text,businessLanguage="English")=>plan({type:"start",text,timezone:"Asia/Kolkata",
   responseLanguage:"English",businessLanguage},adapter,now);
 const reply = (previous,text)=>plan({type:"answer",previous,text},adapter,now);

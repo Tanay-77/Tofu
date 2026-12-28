@@ -5,6 +5,7 @@ import { RotateCcw } from "lucide-react";
 import { choice, matchScenario } from "@/demo/scenarios";
 import { draft, isPending, ready, transition, type TaskStatus } from "@/domain/task";
 import { Button } from "./ui/primitives";
+import type { Enquiry } from "@/domain/enquiry";
 import type { VoiceSession } from "@/domain/voice-turn";
 import { Composer } from "./composer";
 import { Mascot } from "./mascot";
@@ -17,7 +18,8 @@ const titles: Record<TaskStatus, string> = {
   failed: "No replies received", cancelled: "Simulation cancelled",
 };
 
-export function Journey({ external, browserDemo }: { external: boolean; browserDemo:boolean }) {
+export function Journey({ external, browserDemo, realtime }: { realtime:boolean; external: boolean; browserDemo:boolean }) {
+  const [confirmed,setConfirmed] = useState<Enquiry>();
   const [session,setSession] = useState<VoiceSession>();
   const [start, setStart] = useState<Start>();
   const [task, dispatch] = useReducer(transition, draft);
@@ -52,13 +54,13 @@ export function Journey({ external, browserDemo }: { external: boolean; browserD
     return () => window.clearTimeout(timer);
   }, [running, current, scenario, requirements, task.mode]);
 
-  if (start) return <Planner session={session} browserDemo={browserDemo} start={start} reset={() => setStart(undefined)} />;
+  if (start) return <Planner confirmed={confirmed} session={session} browserDemo={browserDemo} start={start} reset={() => setStart(undefined)} />;
   if (!scenario || status === "draft") return (
     <section className="home">
       <Mascot />
       <h1>What can I take off your <span>plate?</span></h1>
       <p className="tagline">You ask. Tofu calls.</p>
-      <Composer external={external} onPlan={(request,voice) => { setSession(voice); setStart(request); }} onSubmit={plan => dispatch({ type: "submit", id: "local-" + ++sequence.current, plan })} />
+      <Composer realtime={realtime} external={external} onPlan={(request,voice,plan) => { setConfirmed(plan); setSession(voice); setStart(request); }} onSubmit={plan => dispatch({ type: "submit", id: "local-" + ++sequence.current, plan })} />
     </section>
   );
 

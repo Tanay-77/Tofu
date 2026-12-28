@@ -1,6 +1,38 @@
 import { expect, test, type Page } from "@playwright/test";
 import { maxBytes, wav } from "../src/domain/speech";
 
+test("hands-free room denies guests, then reaches review without triggering a call", async ({page})=>{
+  let allowed=false, calls=0;
+  await page.route("**/api/voice-room",route=>allowed ?
+    route.fulfill({json:{url:"wss://offline.livekit.cloud",token:"offline"}}) : route.fulfill({status:403}));
+  await page.route("**/api/calls/**",route=>{calls++;return route.abort();});
+  await page.goto("/");
+  const join=page.getByRole("button",{name:"Talk to Tofu"});
+  await join.click();
+  await expect(page.getByText("Sign in through Test Call Setup first.")).toBeVisible();
+  allowed=true;
+  await join.click();
+  await expect(page.locator("body")).toHaveAttribute("data-mic","running");
+  function say(payload:string) {
+    return page.evaluate(payload=>(window as unknown as {mockTurn:(input:{callerIdentity:string;payload:string})=>Promise<string>})
+      .mockTurn({callerIdentity:"agent",payload}),payload);
+  }
+  await say("stop");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("body")).toHaveAttribute("data-mic","stopped");
+  await join.click();
+  await expect(page.locator("body")).toHaveAttribute("data-mic","running");
+  expect(await say("Epson L3251 price")).toContain("Epson L3251");
+  expect(await say("Jalgaon")).toContain("Jalgaon");
+  expect(await say("Actually in Pune")).toContain("Pune");
+  const review=page.waitForRequest("**/api/review");
+  await say("yes");
+  expect((await review).postDataJSON().brief.area).toBe("Pune");
+  await expect(page.locator("body")).toHaveAttribute("data-mic","stopped");
+  await expect(page.locator("body")).toHaveAttribute("data-room","closed");
+  expect(calls).toBe(0);
+});
+
 async function microphone(page: Page, denied = false) {
   await page.addInitScript((denied) => {
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {

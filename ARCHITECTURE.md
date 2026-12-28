@@ -87,6 +87,8 @@ The server binds a single-use approval to the full snapshot, including owner, op
 
 ## Stage 05 speech
 
+The optional [hands-free operator flow](LIVEKIT.md) streams audio to a named LiveKit Cloud worker using Sarvam STT and TTS. The worker sends completed turns by RPC to the joined browser. The browser uses the validated planner and returns only the next prompt. The worker never gets a pilot cookie, call credential or approval. A confirmed plan goes directly to review. The separate manual recording flow follows below.
+
 The speech capability and upload route is separate from planning, discovery and approval. Its short-lived browser session cannot authorize other actions. An AudioWorklet supplies mono PCM and level measurements. The composer displays the editable transcript before submission. Speech input, business conversation and summary language are independent. Sending a live transcript starts spoken planning in the chosen input language. Each prompt reads back validated facts and asks one question. Spoken agreement opens review only. An unchanged, eligible voice review requires a separate explicit call button press. Summary playback remains independently opt-in. Playback and outstanding requests stop on unmount or navigation. [Speech contracts and verification](SPEECH.md) lists the environment, official API references and bounds.
 
 ## Stage 06 instant outbound pilot

@@ -12,5 +12,9 @@ if (!["true", "false"].includes(enabled) || (!privatePilot && !hostedPilot && (m
   throw new Error("Invalid pilot configuration. Disable live calls and use demo mode.");
 }
 
-const config: NextConfig = { devIndicators: false, turbopack: { root: process.cwd() } };
+const mockRoom = process.env.NODE_ENV === "development" && process.env.TOFU_MOCK_ROOM === "1";
+const config: NextConfig = { devIndicators: false, turbopack: {
+  root: process.cwd(),
+  ...(mockRoom && {resolveAlias:{"livekit-client":"./tests/mock-room.ts"}}),
+} };
 export default config;

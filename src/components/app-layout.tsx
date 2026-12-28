@@ -33,7 +33,7 @@ export function AppLayout({ children, pilot, setup }: { children: ReactNode; pil
             <li>Review your enquiry or choose a sample to simulate replies from fictional businesses.</li>
             <li>Run the simulation to compare replies. Cancel to stop pending attempts or reset to start again.</li>
           </ol>
-          <p className="mt-5 font-semibold">Voice input, when available, starts only with your permission. Review the transcript before planning. {pilot ? "Live approval can place one real call." : "No real calls are placed."} Refreshing clears the draft.</p>
+          <p className="mt-5 font-semibold">Voice starts only with your permission. Hands-free mode plans after each pause. Use the recording button to edit before planning. {pilot ? "Live approval can place one real call." : "No real calls are placed."} Refreshing clears the draft.</p>
         </Dialog>
       )}
     </div>

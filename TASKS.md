@@ -46,6 +46,9 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 
 ## 5 · Speech input and summary playback
 
+- [x] Add the [LiveKit Cloud speech bridge](LIVEKIT.md). Verify interrupted replies offline and hands-free corrections, session cleanup and review in mocked browsers.
+- [ ] Verify streaming, interruption latency and native-language readback on a deployed worker with outbound calling disabled.
+
 - [x] Document Saaras and Bulbul contracts, limits, configuration and [manual verification](SPEECH.md).
 - [x] Add bounded recording, a level meter, cancellation, editable transcripts and a session-protected speech route. Keep authorization separate.
 - [x] Choose spoken, business and summary languages independently. Require explicit approval of the displayed text for playback.
