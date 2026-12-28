@@ -29,7 +29,7 @@ export function AppLayout({ children, pilot, setup }: { children: ReactNode; pil
       {help && (
         <Dialog title="How it works" onClose={() => setHelp(false)}>
           <ol className="list-decimal space-y-3 pl-5">
-            <li>Type your request or choose an example.</li>
+            <li>Talk to Tofu when voice is available, or type your request and try an example.</li>
             <li>Review your enquiry or choose a sample to simulate replies from fictional businesses.</li>
             <li>Run the simulation to compare replies. Cancel to stop pending attempts or reset to start again.</li>
           </ol>

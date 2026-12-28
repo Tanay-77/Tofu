@@ -7,7 +7,9 @@ test("hands-free room denies guests, then reaches review without triggering a ca
     route.fulfill({json:{url:"wss://offline.livekit.cloud",token:"offline"}}) : route.fulfill({status:403}));
   await page.route("**/api/calls/**",route=>{calls++;return route.abort();});
   await page.goto("/");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
   const join=page.getByRole("button",{name:"Talk to Tofu"});
+  await page.screenshot({path:test.info().outputPath("home.png")});
   await join.click();
   await expect(page.getByText("Sign in through Test Call Setup first.")).toBeVisible();
   allowed=true;
@@ -17,6 +19,12 @@ test("hands-free room denies guests, then reaches review without triggering a ca
     return page.evaluate(payload=>(window as unknown as {mockTurn:(input:{callerIdentity:string;payload:string})=>Promise<string>})
       .mockTurn({callerIdentity:"agent",payload}),payload);
   }
+  const portrait = page.getByRole("dialog").locator(".voice-portrait");
+  await expect(portrait).toHaveAttribute("data-state","speaking");
+  await expect(page.getByText("Tofu is speaking")).toBeVisible();
+  await page.screenshot({path:test.info().outputPath("talk.png")});
+  await page.evaluate(() => Reflect.get(window,"interruptMock")());
+  await expect(portrait).toHaveAttribute("data-state","listening");
   await say("stop");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("body")).toHaveAttribute("data-mic","stopped");
@@ -48,6 +56,7 @@ async function microphone(page: Page, denied = false) {
     } });
   }, denied);
   await page.goto("/");
+  await page.getByRole("button",{name:"Type instead"}).click();
   await expect(page.getByRole("button", { name:"Microphone" })).toBeEnabled();
 }
 
@@ -111,6 +120,7 @@ test("speech route requires a same-origin session and rejects unsafe audio", asy
   expect((await request.post("/api/speech", { headers:{ ...headers, Origin:"https://other.invalid" }, data })).status()).toBe(403);
   await page.route("**/api/speech", route => route.fulfill({ status:503 }));
   await page.goto("/");
+  await page.getByRole("button",{name:"Type instead"}).click();
   await expect(page.getByLabel("Microphone", { exact:true })).toBeDisabled();
   await expect(page.getByLabel("Your request")).toBeEditable();
 });
@@ -132,6 +142,7 @@ test("only approved localized text goes to playback, and leaving results stops i
     };
   });
   await page.goto("/");
+  await page.getByRole("button",{name:"Type instead"}).click();
   await page.getByLabel("Your request").fill("Tailor in Pune");
   await page.getByLabel("Continue with request").click();
   await page.getByText("Review contacts").click();

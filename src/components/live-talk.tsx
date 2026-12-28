@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AudioLines } from "lucide-react";
+import { AudioLines, Square } from "lucide-react";
+import { VoicePortrait } from "./mascot";
 import { z } from "zod";
 import type { Enquiry } from "@/domain/enquiry";
 import { LiveDialogue } from "@/domain/live-dialogue";
-import { languages, type Language } from "@/domain/speech";
+import type { Language } from "@/domain/speech";
 import { submit, type Start } from "./planner";
 import { Dialog } from "./ui/dialog";
 import { Button } from "./ui/primitives";
@@ -26,11 +27,14 @@ export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Pr
   const [prompt,setPrompt] = useState("");
   const [elapsed,setElapsed] = useState(0);
   const [level,setLevel] = useState(0);
+  const [output,setOutput] = useState(0);
   const [unlock,setUnlock] = useState<(()=>void)|null>(null);
+  const speaking = output>0 && !unlock;
   function end() {
     active.current?.abort();
     active.current = null;
     setStatus("");
+    setOutput(0);
     setUnlock(null);
   }
   useEffect(()=>{
@@ -73,9 +77,11 @@ export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Pr
       if (signal.aborted) return;
       const room = new sdk.Room();
       const audio = new Audio();
+      let monitor:number|undefined;
       audio.autoplay = true;
       let connected = false;
       signal.addEventListener("abort",()=>{
+        clearInterval(monitor);
         audio.pause();
         audio.srcObject = null;
         room.removeAllListeners();
@@ -119,12 +125,24 @@ export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Pr
         connected = true;
         clearTimeout(deadline);
         track.attach(audio);
+        clearInterval(monitor);
+        monitor = window.setInterval(()=>{
+          if (signal.aborted) return;
+          const interrupted = room.localParticipant.isSpeaking;
+          setOutput(!interrupted && participant.isSpeaking && !audio.paused && !audio.muted
+            ? Math.max(.06,participant.audioLevel) : 0);
+        },80);
         setStatus("Listening");
         function resume() {
           void audio.play().then(()=>{if (!signal.aborted) setUnlock(null);})
             .catch(()=>{if (!signal.aborted) setUnlock(()=>resume);});
         }
         resume();
+      });
+      room.on(sdk.RoomEvent.TrackUnsubscribed,(track,_,participant)=>{
+        if (!participant.isAgent || track.kind!==sdk.Track.Kind.Audio) return;
+        clearInterval(monitor);
+        setOutput(0);
       });
       room.on(sdk.RoomEvent.ParticipantDisconnected,p=>{
         if (p.isAgent) fail("Voice agent disconnected. Try again or type instead.");
@@ -154,21 +172,25 @@ export function LiveTalk({language,businessLanguage,external,onReview,onExit}:Pr
     }
   }
 
-  return <div className="mb-3">
-    <Button className="primary px-5" onClick={begin}><AudioLines size={20}/> Talk to Tofu</Button>
-    <p className="text-sm text-muted mt-2">{process.env.NODE_ENV==="development" ? "Mock room" : "LiveKit + Sarvam"} · {languages[language]} · {external?"Sarvam planning":"Demo planning"} · Mic stays on and sends each turn</p>
+  return <div>
+    <Button className="talk-button" onClick={begin} aria-describedby="live-note"><AudioLines size={26}/> Talk to Tofu</Button>
+    <p className="note" id="live-note">{process.env.NODE_ENV==="development" ? "Mock room" : "LiveKit + Sarvam"} · Mic stays on until you end{!external && " · Demo planning"}</p>
     {error && <p role="alert">{error}</p>}
     {status && <Dialog title="Talk to Tofu" onClose={end}>
-      <div className="grid gap-4 text-left">
-        <div className="flex items-center gap-3"><span role="status">{status}</span>
-          <meter aria-label="Microphone level" min={0} max={1} value={level}/>
-          {Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,"0")}
+      <div className="voice-session">
+        <VoicePortrait state={speaking ? "speaking" : status==="Listening" ? "listening" : "idle"} level={speaking ? output : level}/>
+        <div className="voice-status">
+          <span role="status">{speaking ? "Tofu is speaking" : status}</span>
+          <time>{Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,"0")}</time>
+          <meter className="sr-only" aria-label="Microphone level" min={0} max={1} value={level}/>
         </div>
-        {heard && <p className="bubble">{heard}</p>}
-        <p lang={language}>{prompt || "Speak naturally. You can interrupt anytime."}</p>
+        <div className="voice-captions">
+          {heard && <p className="text-sm text-muted mb-2">{heard}</p>}
+          <p lang={language}>{prompt || "Speak naturally. You can interrupt anytime."}</p>
+        </div>
         {unlock && <Button className="primary" onClick={unlock}>Enable speaker</Button>}
-        <p className="text-sm text-muted">Mic stays on for up to 5 minutes. Yes opens review only.</p>
-        <Button className="reset" onClick={end}>End conversation</Button>
+        <Button className="voice-end" onClick={end}><Square fill="currentColor" size={14}/> End conversation</Button>
+        <p className="text-sm text-muted">5 min max · Yes opens review only</p>
       </div>
     </Dialog>}
   </div>;

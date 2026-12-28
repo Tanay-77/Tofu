@@ -8,7 +8,7 @@ import { Button } from "./ui/primitives";
 import type { Enquiry } from "@/domain/enquiry";
 import type { VoiceSession } from "@/domain/voice-turn";
 import { Composer } from "./composer";
-import { Mascot } from "./mascot";
+import { Mascot, VoicePortrait } from "./mascot";
 import { Planner, type Start } from "./planner";
 import { Results } from "./results";
 
@@ -57,7 +57,7 @@ export function Journey({ external, browserDemo, realtime }: { realtime:boolean;
   if (start) return <Planner confirmed={confirmed} session={session} browserDemo={browserDemo} start={start} reset={() => setStart(undefined)} />;
   if (!scenario || status === "draft") return (
     <section className="home">
-      <Mascot />
+      <VoicePortrait />
       <h1>What can I take off your <span>plate?</span></h1>
       <p className="tagline">You ask. Tofu calls.</p>
       <Composer realtime={realtime} external={external} onPlan={(request,voice,plan) => { setConfirmed(plan); setSession(voice); setStart(request); }} onSubmit={plan => dispatch({ type: "submit", id: "local-" + ++sequence.current, plan })} />

@@ -9,6 +9,7 @@ test("simulate a local request without contacting a provider", async ({ page, ba
     return route.abort();
   });
   await page.goto("/");
+  await page.getByRole("button",{name:"Type instead"}).click();
   await expect(page.getByRole("heading", { name: "What can I take off your plate?" })).toBeVisible();
   await expect(page.getByText("Demo", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Microphone" })).toBeEnabled();
@@ -59,6 +60,7 @@ test("simulate a local request without contacting a provider", async ({ page, ba
   await expect(page.getByText("Simulation cancelled")).toBeVisible();
   await expect(page.getByRole("status")).toContainText("2 cancelled");
   await page.getByText("Reset").click();
+  await page.getByRole("button",{name:"Type instead"}).click();
   await expect(draft).toHaveValue("");
   await page.getByText("Find a court").click();
   await send.click();
@@ -70,12 +72,14 @@ test("simulate a local request without contacting a provider", async ({ page, ba
   await expect(page.getByText("Simulation complete", { exact: true })).toBeVisible();
   await expect(page.getByText("₹1,200", { exact: true })).toBeVisible();
   await page.reload();
+  await page.getByRole("button",{name:"Type instead"}).click();
   await expect(draft).toHaveValue("");
   expect(external).toEqual([]);
 });
 
 test("plan one enquiry and correct the window", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button",{name:"Type instead"}).click();
   await page.getByLabel("Your request").fill("Kal subah slot hai kya, check kar do.");
   await page.getByLabel("Continue with request").click();
   await page.getByLabel(/Which service/).fill("Dr Mehta");
@@ -94,6 +98,7 @@ test("plan one enquiry and correct the window", async ({ page }) => {
 test("invalid response preserves the request and allows manual recovery", async ({ page }) => {
   await page.route("**/api/plan", route => route.fulfill({ json: { allowedActions: ["buy"] } }), { times: 1 });
   await page.goto("/");
+  await page.getByRole("button",{name:"Type instead"}).click();
   await page.getByLabel("Your request").fill("Find a tailor");
   await page.getByLabel("Continue with request").click();
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
@@ -105,6 +110,7 @@ test("invalid response preserves the request and allows manual recovery", async 
 
 test("review, narrow the selection, change area and simulate", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button",{name:"Type instead"}).click();
   await page.getByLabel("Your request").fill("Epson L3250 in Jalgaon");
   await page.getByLabel("Continue with request").click();
   await page.getByRole("button", { name: "Review contacts" }).click();
@@ -163,6 +169,7 @@ test("mocked live confirmation waits through disconnection and shows only actual
     } });
   });
   await page.goto("/");
+  await page.getByRole("button",{name:"Type instead"}).click();
   await page.getByLabel("Your request").fill("Tailor in Pune");
   await page.getByLabel("Continue with request").click();
   await page.getByText("Review contacts").click();
@@ -186,6 +193,7 @@ test("mocked live confirmation waits through disconnection and shows only actual
 test("a failed plan suggests editable product details and waits for manual confirmation",async({page})=>{
   await page.route("**/api/plan",route=>route.fulfill({status:502}),{times:1});
   await page.goto("/");
+  await page.getByRole("button",{name:"Type instead"}).click();
   await page.getByLabel("Your request").fill("Epson ka L3251 printer lena hai Jalgaon mein, kya bhav hai?");
   await page.getByLabel("Continue with request").click();
   await expect(page.getByText(/suggestions from local rules/)).toBeVisible();

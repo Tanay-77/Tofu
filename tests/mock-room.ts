@@ -1,23 +1,35 @@
 // Development-only Turbopack alias. No network, credentials or devices.
-export const RoomEvent = {TrackSubscribed:"track",ParticipantDisconnected:"left",Disconnected:"end"};
+export const RoomEvent = {TrackSubscribed:"track",TrackUnsubscribed:"untrack",ParticipantDisconnected:"left",Disconnected:"end"};
 export const TrackEvent = {Ended:"ended"};
 export const Track = {Kind:{Audio:"audio"},Source:{Microphone:"mic"}};
 export function createLocalAudioTrack() {
   return {on(){},stop(){document.body.dataset.mic="stopped";}};
 }
 export class Room {
-  remoteParticipants = new Map([["agent",{isAgent:true}]]);
+  remoteParticipants = new Map([["agent",{isAgent:true,isSpeaking:true,audioLevel:0.4}]]);
+  subscribe?:()=>void;
   localParticipant = {
+    isSpeaking:false,
     audioLevel:0.4,
     registerRpcMethod(name:string,turn:unknown) {
       if (name==="tofu.turn") Object.assign(window,{mockTurn:turn});
     },
     publishTrack(){document.body.dataset.mic="running";},
   };
-  on(){}
+  on(event:string,listener:(track:unknown,publication:unknown,participant:unknown)=>void){
+    if(event!=="track") return;
+    this.subscribe=()=>listener({
+      kind:"audio", once(){}, attach(audio:HTMLAudioElement){
+        Object.defineProperty(audio,"paused",{value:false});
+        audio.play=async()=>{};
+      }
+    },{},this.remoteParticipants.get("agent"));
+    Object.assign(window,{interruptMock:()=>{this.localParticipant.isSpeaking=true;}});
+  }
   removeAllListeners(){}
   connect(_url:string,token:string) {
     if (token!=="offline") throw new Error();
+    this.subscribe?.();
   }
   disconnect(){document.body.dataset.room="closed";}
 }

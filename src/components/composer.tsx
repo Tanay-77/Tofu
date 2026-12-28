@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, CalendarDays, ChevronDown, Dumbbell, Globe2, Mic, ShoppingBag, Square, X } from "lucide-react";
+import { ArrowUp, CalendarDays, ChevronDown, Dumbbell, Globe2, Keyboard, Mic, ShoppingBag, Square, X } from "lucide-react";
 import { languages, type Language } from "@/domain/speech";
 import type { Enquiry } from "@/domain/enquiry";
 import { LiveTalk } from "./live-talk";
@@ -18,6 +18,7 @@ const icons = [ShoppingBag, CalendarDays, Dumbbell];
 
 export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:boolean; external: boolean; onPlan: (start: Start, session?: VoiceSession, plan?:Enquiry) => void; onSubmit: (plan: Plan) => void }) {
   const [draft, setDraft] = useState("");
+  const [typing,setTyping] = useState(false);
   const [language, setLanguage] = useState<NonNullable<Start["businessLanguage"]>>("English");
   const [sample, setSample] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -48,12 +49,31 @@ export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:bo
     return () => { field.style.height = ""; };
   }, [draft, transcript]);
   const blocked = recording || !request || request.length > 500;
+  const voiceAvailable = realtime || speech.transcription;
+  const showVoice = voiceAvailable && !typing && !recording;
+  function typeInstead() {
+    setTyping(true);
+    requestAnimationFrame(()=>input.current?.focus());
+  }
 
   return (
     <div className="composer-area">
-      {realtime && !recording && !request && <LiveTalk language={spoken} businessLanguage={language} external={external}
-        onReview={(start,plan)=>onPlan(start,{language:spoken,readAloud:false},plan)}
-        onExit={text=>{if (text) {setDraft(text);setTranscript("live");}}} />}
+      {showVoice ? <div className="voice-start">
+        {realtime ? <LiveTalk language={spoken} businessLanguage={language} external={external}
+          onReview={(start,plan)=>onPlan(start,{language:spoken,readAloud:false},plan)}
+          onExit={text=>{if (text) {setDraft(text);setTranscript("live");typeInstead();}}} /> :
+          <Button className="talk-button" onClick={()=>{setTyping(true);void voice.start();}}>
+            <Mic size={24}/>{speech.simulatedTranscript ? "Try mock recording" : "Speak your request"}
+          </Button>}
+        <div className="voice-options">
+          <Button aria-label="Language settings" aria-haspopup="dialog" onClick={()=>setSettings(true)}>
+            <Globe2 size={17}/>{languages[spoken]}<ChevronDown size={15}/>
+          </Button>
+          <Button onClick={typeInstead}><Keyboard size={19}/>{draft ? "Back to draft" : "Type instead"}</Button>
+        </div>
+        {!realtime && <p className="note">{speech.simulatedTranscript ? "Fixed sample transcript" :
+          "Sarvam transcribes on stop · 30 seconds max"}</p>}
+      </div> : <>
       <form className="composer" onSubmit={event => {
         event.preventDefault();
         if (blocked) return;
@@ -65,6 +85,7 @@ export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:bo
         {transcript && <p className="eyebrow text-left">{conversation ? speech.synthesis ? "Live transcript · Send to hear Tofu’s replies via Sarvam" : "Live transcript" : "Sample transcript"}</p>}
         <Input ref={input} aria-label="Your request" disabled={recording} rows={3} maxLength={transcript ? undefined : 500} value={draft}
           placeholder="What would you like me to call about?"
+          onFocus={()=>setTyping(true)}
           onChange={event => { setDraft(event.target.value); setSample(""); voice.clearError(); }} />
         {request.length > 500 && <p role="alert">Shorten the request to 500 characters before continuing. Your full text is shown above.</p>}
         {voice.error && <p className="mb-2 text-left text-sm text-red-800" role="alert">{voice.error}</p>}
@@ -97,6 +118,9 @@ export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:bo
           </div>
         </div>
       </form>
+      {voiceAvailable && !recording && <Button className="voice-return" onClick={()=>setTyping(false)}>
+        <Mic size={17}/>Back to voice</Button>}
+      </>}
       {settings && <Dialog title="Languages" onClose={() => setSettings(false)}>
         <div className="grid gap-3 text-left">
           {(speech.transcription || realtime) && <label className="language-option">I speak
@@ -117,7 +141,7 @@ export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:bo
           <Button className="primary" onClick={() => setSettings(false)}>Done</Button>
         </div>
       </Dialog>}
-      <div className="examples" role="group" aria-label="Example requests">
+      {!showVoice && <><div className="examples" role="group" aria-label="Example requests">
         {scenarios.map(({ id, label, request }, index) => {
           const Icon = icons[index];
           return (
@@ -131,7 +155,7 @@ export function Composer({ onSubmit, onPlan, external, realtime }: { realtime:bo
         {speech.transcription ? speech.simulatedTranscript ? "Mock transcription · Fixed sample text" :
           "Sarvam transcribes on stop (30s max)" : "Voice input unavailable"} · Samples are simulated
         {external && " · Sarvam processes requests"}
-      </p>
+      </p></>}
     </div>
   );
 }

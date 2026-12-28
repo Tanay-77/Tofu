@@ -6,11 +6,25 @@ import { useId } from "react";
 const poses = {
   idle: { y: [0, -3, 0], rotate: [0, 0, 0] },
   listening: { y: [0, -2, 0], rotate: [-6, -3, -6] },
+  speaking: { y: [0, -5, 0], rotate: [1, -2, 1] },
   calling: { y: [0, -2, 0], rotate: [-2, 2, -2] },
   finished: { y: [0, -6, 0], rotate: [0, 4, 0] },
 };
 
-export function Mascot({ state = "idle" }: { state?: keyof typeof poses }) {
+export function VoicePortrait({state="idle",level=0}:{state?:"idle"|"listening"|"speaking";level?:number}) {
+  const reduced = useReducedMotion();
+  const intensity = reduced ? 0 : Math.min(1,level*2.5);
+  const bars = [7,12,20,11,28,42,23,14,34,52,76,48,25,37,18,10];
+  const wave = <div className="voice-wave" aria-hidden="true">
+    {bars.map((height,i)=><i key={i} style={{height:height*(0.62+intensity*.65)+"%",opacity:.18+i*.047,
+      animationDelay:(-i*.37)+"s"}}/>)}
+  </div>;
+  return <div className="voice-portrait" data-state={state}>
+    {wave}<Mascot state={state} level={intensity}/>{wave}
+  </div>;
+}
+
+export function Mascot({ state = "idle", level=0 }: { state?: keyof typeof poses; level?:number }) {
   const id = useId();
   const reduced = useReducedMotion();
   return (
@@ -41,7 +55,8 @@ export function Mascot({ state = "idle" }: { state?: keyof typeof poses }) {
           {state === "finished" ? <path d="M91 99q6 -12 12 0m34 0q6 -12 12 0" fill="none" strokeWidth="5"/> :
             <path d="M98 90v12m44 -12v12"/>}
         </g>
-        <path d="M113 107q7 9 14 0" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" fill="none"/>
+        {state==="speaking" ? <ellipse className="voice-mouth" cx="120" cy="110" rx="8" ry={4+level*4} fill="#fff"/> :
+          <path d="M113 107q7 9 14 0" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" fill="none"/>}
         {["", "translate(240 0) scale(-1 1)"].map(transform => (
           <g key={transform} transform={transform}>
             <rect x="42" y="75" width="21" height="48" rx="10" fill="#32274c"/>
