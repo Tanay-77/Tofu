@@ -48,6 +48,10 @@ Deploy the website and run `lk agent deploy` from the agent directory. Keep the 
 
 ### Check the opening conversation
 
+Try answering the city question once with “Jalgaon”. Tofu should advance to the next missing detail or read back the plan. A duplicate transcript within 1.5 seconds or an exact echo of the last spoken prompt is ignored. If the same prompt would recur, Tofu gives one recovery cue and keeps listening for new information. Check that correcting the city changes the readback before saying yes.
+
+The agent uses Simran for the opening and explicitly retains the speaker when changing languages. Test with the same browser session throughout. Say “Jalgaon”, then “मुझे membership लेनी है”, then “gym”. The only missing detail after the second turn is which service the membership is for. Expect Jalgaon in the final readback. Try correcting it to Pune before agreeing. A single Latin-script name during an enquiry keeps the current reply language.
+
 1. Sign in and choose Talk to Tofu. Allow the mic and use Enable speaker if prompted. Wait for Tofu to introduce itself and ask what you need. The agent uses [LiveKit RPC](https://docs.livekit.io/transport/data/rpc/) `tofu.ready` to wait for speaker attachment and mic publication. Speaking first skips the greeting.
 2. Say “Hello Tofu, what can you do?” Listen for examples. Then ask “Give me another example.” Common introductions work locally. Other conversational turns use [Sarvam chat](https://docs.sarvam.ai/api/token-factory/chat-completions) with `sarvam-105b-conversations` in production.
 3. Say “Mujhe gym join karni hai.” When asked for the area, ask what Tofu can do, then say “Jalgaon.” Check that the gym request survives the aside. Interrupt a reply with a correction and check the final readback. Saying yes opens review only. End the test there.

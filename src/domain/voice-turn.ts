@@ -36,7 +36,8 @@ const words = {
 export function copyFor(language:Language) { return words[language]; }
 
 export function voiceReply(text:string) {
-  const answer = text.trim().toLowerCase().replace(/[.!।,?]+$/u,"").trim();
+  const answer = text.trim().toLowerCase().replace(/[.!।,?]+$/u,"").replace(/[,，\s]+/gu," ").trim();
+  if (/^(?:yes (?:that's right|that is correct|correct)|(?:हाँ|हां|जी) (?:जी|बिल्कुल|सही है|ठीक है|बिलकुल सही है)|(?:haan|han|ha) (?:sahi hai|bilkul|theek hai)|हो अगदी बरोबर)$/u.test(answer)) return "yes";
   if (/^(হ্যাঁ|હા|ಹೌದು|അതെ|ହଁ|ਹਾਂ|ஆம்|ஆமாம்|అవును)$/u.test(answer)) return "yes";
   if (/^(না|ના|ಇಲ್ಲ|ഇല്ല|ନା|ਨਹੀਂ|இல்லை|కాదు)$/u.test(answer)) return "no";
   if (/^(?:yes|yes please|correct|that's right|haan|han|ha|haan ji|sahi hai|हाँ|हां|जी हाँ|जी हां|सही है|हो|होय|हो बरोबर|बरोबर|ho|hoy|barobar)$/u.test(answer)) return "yes";
@@ -65,17 +66,19 @@ export function timingOf(b:Brief, language:Language) {
 
 export function voiceTurn(plan:Enquiry, language:Language) {
   const c = words[language];
-  const subject = subjectOf(plan);
+  const membership=plan.facts.category==="gym" && plan.mandatory.find(value=>/^(membership|मेंबरशिप|सदस्यता)$/iu.test(value));
+  const subject = [subjectOf(plan),membership].filter(Boolean).join(" ");
+  const requirements=plan.mandatory.filter(value=>value!==membership);
   const goal = c[plan.intent];
   const area = plan.area;
-  const intro = language==="hi-IN" ? [area && area+" में", subject && subject+" "+goal+" पूछनी है।"] :
-    language==="mr-IN" ? [area && area+" मध्ये", subject && subject+" "+goal+" विचारायची आहे."] :
+  const intro = language==="hi-IN" ? [area && area+" में", subject && subject+" "+goal+" पूछूँगी।"] :
+    language==="mr-IN" ? [area && area+" मध्ये", subject && subject+" "+goal+" विचारेन."] :
     [subject && "I'll check "+goal+" "+subject, area && "in "+area];
   const timing = timingOf(plan,language);
   const field = plan.missingFields[0];
   const question = field==="detail" ? plan.clarification ?? c.questions.subject : c.questions[field] ?? c.confirm;
   const summary = [subject ? intro.filter(Boolean).join(" ") : area,timing,
-    plan.mandatory.length && c.required+" · "+plan.mandatory.join(", "),
+    requirements.length && c.required+" · "+requirements.join(", "),
     plan.preferences.length && c.preferred+" · "+plan.preferences.join(", ")].filter(Boolean).join(". ").replace(/([।.])\./gu,"$1");
   const text = [summary && summary.replace(/[।.]?$/u,language==="hi-IN"?"।":"."),question].filter(Boolean).join(" ");
   return {text, speech:text.length<=300 ? text : c.more+" "+question};

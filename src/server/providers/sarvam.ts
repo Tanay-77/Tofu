@@ -1,6 +1,6 @@
 import "server-only";
 import type { Planner } from "../../domain/planning.ts";
-import { chatPayload, readCompletion } from "../../domain/chat-contract.ts";
+import { chatPayload, needsExtraction, readCompletion } from "../../domain/chat-contract.ts";
 import { PlanningUnavailable } from "../../domain/planning-error.ts";
 
 export function sarvam(key: string, send:typeof fetch=fetch): Planner {
@@ -20,7 +20,7 @@ export function sarvam(key: string, send:typeof fetch=fetch): Planner {
           await response.body?.cancel();
           response = await request(true);
         }
-        return await readCompletion(response,!!context?.spokenLanguage);
+        return await readCompletion(response,!!context?.spokenLanguage,needsExtraction(text,context ?? {}));
       } catch (error) {
         if (signal.aborted || (error instanceof Error && error.name==="TimeoutError"))
           throw new PlanningUnavailable("timeout");

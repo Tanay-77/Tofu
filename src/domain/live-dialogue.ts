@@ -18,6 +18,30 @@ const unavailable:Record<LiveLanguage,string> = {
   "te-IN":"మీ మాట విన్నాను. ఇప్పుడు ప్రణాళిక సిద్ధం చేయలేకపోతున్నాను. కాసేపటి తర్వాత ప్రయత్నించండి.",
 };
 
+function phraseKey(text:string) {
+  return text.normalize("NFC").toLowerCase().replace(/[\p{P}\s]/gu,"");
+}
+
+// Keep just the last exchange in memory for this room. A duplicate final
+// transcript can arrive before the first planner request has returned.
+export class TurnFilter {
+  private input="";
+  private received=0;
+  private output="";
+
+  speaking(text:string) { this.output=phraseKey(text); }
+
+  accept(text:string,now=performance.now()) {
+    const key=phraseKey(text);
+    if (!key || key===this.output || (key===this.input && now-this.received<1500)) return false;
+    this.input=key;
+    this.received=now;
+    return true;
+  }
+}
+
+type Reply={review:Enquiry}|{speech:string;text:string;retry?:boolean;hint?:string};
+
 export class LiveDialogue {
   private plan?:Enquiry;
   private correcting = false;
@@ -25,6 +49,8 @@ export class LiveDialogue {
   private problem?:PlanningUnavailable;
   private pending = false;
   private finished = false;
+  private lastPrompt = "";
+  private stalled = false;
 
   private preferred?:LiveLanguage;
   private current:LiveLanguage;
@@ -37,6 +63,15 @@ export class LiveDialogue {
   }
 
   private converse(speech:string,language:LiveLanguage) {
+    // Only the agent's opening line greets the user.
+    const copy=regionalCopy(language) ?? copyFor(language as Language);
+    const clean=speech.replace(/^(?:namaste|hello|hi|hey|नमस्ते|नमस्कार)(?=[\s,.!।]|$)[\s,.!।]*/iu,"").trim();
+    if (!clean || clean===copy.questions.subject) {
+      if (this.plan && !this.correcting && !this.retry) return livePrompt(this.plan,language);
+      const question=this.plan ? copy.change : copy.questions.subject;
+      return {text:question,speech:question};
+    }
+    speech=clean;
     if (this.plan && !this.correcting && !this.retry) {
       const follow=livePrompt(this.plan,language);
       const answer=speech.replace(/[^.?!।]*\?$/u,"").trim() || speech;
@@ -48,13 +83,37 @@ export class LiveDialogue {
     return {text:speech,speech};
   }
 
-  async reply(text:string,detected:LiveLanguage=this.current):Promise<{review:Enquiry}|{speech:string;text:string;retry?:boolean;hint?:string}> {
+  async reply(text:string,detected:LiveLanguage=this.current):Promise<Reply> {
+    const next=await this.advance(text,detected);
+    if ("review" in next) return next;
+    const key=phraseKey(next.speech);
+    if (this.lastPrompt && key===this.lastPrompt && !requestedLanguage(text)) {
+      // A second identical prompt means the turn did not advance. Never
+      // accept a yes against an unchanged plan after an unparsed correction.
+      if (this.plan && !this.plan.missingFields.length && voiceReply(text)==="answer") this.correcting=true;
+      const copy=regionalCopy(this.current);
+      const help=this.problem ? unavailable[this.current] : copy?.change ?? ({
+        "en-IN":"I missed that detail. Say just the missing word or the correction.",
+        "hi-IN":"वह बात समझ नहीं आई। बस जो जोड़ना या बदलना है, वो बोलिए।",
+        "mr-IN":"तो तपशील समजला नाही. फक्त काय जोडायचं किंवा बदलायचं ते सांगा.",
+      }[this.current as Language]);
+      const speech=this.stalled ? "" : help;
+      this.stalled=true;
+      return {text:help,speech,retry:true,hint:next.hint};
+    }
+    this.lastPrompt=key;
+    this.stalled=false;
+    return next;
+  }
+
+  private async advance(text:string,detected:LiveLanguage):Promise<Reply> {
     if (this.finished || this.pending || !text.trim() || text.length>500) throw new Error("Invalid turn");
     this.pending = true;
     try {
       const requested = requestedLanguage(text);
       if (requested) this.preferred = requested;
-      const language = this.current = this.preferred ?? detected;
+      const shortAnswer=this.plan && /^[a-z0-9-]+[.!?]*$/i.test(text.trim());
+      const language = this.current = this.preferred ?? (shortAnswer ? this.current : detected);
       const regional = regionalCopy(language);
       if (requested) {
         const copy = regional ?? copyFor(language as Language);

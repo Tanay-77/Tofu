@@ -22,7 +22,9 @@ test("hands-free room denies guests, then reaches review without triggering a ca
   const greeting="Namaste, I'm Tofu. What can I help you with?";
   expect(await page.evaluate(payload=>Reflect.get(window,"mockReady")({callerIdentity:"agent",payload}),greeting)).toBe("ready");
   await expect(page.getByText(greeting)).toBeVisible();
+  expect(await say(greeting)).toBe("");
   expect(await say("Hello Tofu, what can you do?")).toContain("opening hours");
+  expect(await say("Hello Tofu, what can you do?")).toBe("");
   const portrait = page.getByRole("dialog").locator(".voice-portrait");
   await expect(portrait).toHaveAttribute("data-state","speaking");
   await expect(page.getByText("Tofu is speaking")).toBeVisible();

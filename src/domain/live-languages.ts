@@ -1,6 +1,6 @@
 import type { Enquiry } from "./enquiry.ts";
 import type { Language } from "./speech.ts";
-import { subjectOf, voiceTurn } from "./voice-turn.ts";
+import { copyFor, subjectOf, voiceTurn } from "./voice-turn.ts";
 
 type Copy = {
   questions: Record<Exclude<Enquiry["missingFields"][number],"detail">,string>;
@@ -138,7 +138,8 @@ export function introduction(text:string,language:LiveLanguage) {
     || /^(?:तू काय करू शकतेस|तुम्ही काय करू शकता|tu kay karu shaktes|tumhi kay karu shakta)$/u.test(input);
   const identity = /^(?:who are you|what is your name|what's your name|तू कोण आहेस|तुम्ही कोण आहात|tu kon ahes|tumhi kon ahat)$/u.test(input)
     || /^(?:(?:aap|tum|tu|tofu|आप|तुम|तू|टोफू) )?(?:kon|kaun|कौन|कोन) (?:ho|hai|hain|हो|है|हैं)$/u.test(input);
-  if (hello || identity || (help && !regionalCopy(language))) {
+  if (hello) return regionalCopy(language)?.questions.subject ?? copyFor(language as Language).questions.subject;
+  if (identity || (help && !regionalCopy(language))) {
     if (language==="mr-IN") return "मी टोफू आहे. मी किंमत किंवा उपलब्धता विचारू शकते. काय विचारायचं आहे?";
     if (language==="hi-IN") return "मैं टोफू हूँ। मैं कीमत या उपलब्धता पूछ सकती हूँ। आपको क्या पता करना है?";
     const local = regionalCopy(language);
@@ -153,14 +154,30 @@ export function regionalCopy(language:LiveLanguage) {
 }
 
 export function livePrompt(plan:Enquiry,language:LiveLanguage) {
-  if (language==="en-IN" || language==="hi-IN" || language==="mr-IN") return voiceTurn(plan,language);
+  const field=plan.missingFields[0];
+  if (field) {
+    const copy=regionalCopy(language) ?? copyFor(language as Language);
+    if (field==="subject" && plan.mandatory.some(value=>/^(membership|मेंबरशिप|सदस्यता)$/iu.test(value))) {
+      const question=language==="hi-IN" ? "किसकी मेंबरशिप चाहिए?" :
+        language==="mr-IN" ? "कशाची मेंबरशिप हवी आहे?" :
+        language==="en-IN" ? "What kind of membership?" : copy.questions.subject;
+      return {text:question,speech:question};
+    }
+    // Only read the actual question, even if the model prepends an introduction.
+    const question=field==="detail"
+      ? plan.clarification?.split(/[।!]|\.\s+/u).at(-1)?.trim() || copy.questions.subject
+      : copy.questions[field];
+    return {text:question,speech:question};
+  }
+  if (language==="en-IN" || language==="hi-IN" || language==="mr-IN") {
+    return voiceTurn(plan,language);
+  }
   const c = regional[language];
   const w = plan.timeWindow;
   const time = w && c[w.relation].replace("$1",w.from ?? w.until ?? "").replace("$2",w.until ?? "");
   const date = plan.date && new Intl.DateTimeFormat(language==="od-IN"?"or-IN":language,
     {dateStyle:"long",timeZone:"UTC"}).format(new Date(plan.date+"T00:00:00Z"));
-  const field = plan.missingFields[0];
-  const question = field==="detail" ? plan.clarification ?? c.questions.subject : c.questions[field] ?? c.confirm;
+  const question = c.confirm;
   const summary = [plan.area,subjectOf(plan),plan.subject && c[plan.intent],date,time,
     plan.mandatory.length && c.required+" · "+plan.mandatory.join(", "),
     plan.preferences.length && c.preferred+" · "+plan.preferences.join(", ")].filter(Boolean).join(", ");

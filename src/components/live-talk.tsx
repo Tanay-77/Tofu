@@ -5,7 +5,7 @@ import { AudioLines, Square } from "lucide-react";
 import { VoicePortrait } from "./mascot";
 import { z } from "zod";
 import type { Enquiry } from "@/domain/enquiry";
-import { LiveDialogue } from "@/domain/live-dialogue";
+import { LiveDialogue, TurnFilter } from "@/domain/live-dialogue";
 import { replyLanguage, type LiveLanguage } from "@/domain/live-languages";
 import type { Language } from "@/domain/speech";
 import { submitVoice, type Start } from "./planner";
@@ -108,6 +108,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         if (!previous) original = start;
         return plan;
       });
+      const turns=new TurnFilter();
       const turn = async ({callerIdentity,payload}:{callerIdentity:string;payload:string},adaptive:boolean)=>{
         if (signal.aborted || !room.remoteParticipants.get(callerIdentity)?.isAgent) throw new Error();
         const input = transcript.parse(adaptive ? JSON.parse(payload) : {text:payload,language:null});
@@ -115,6 +116,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
           end();
           return "";
         }
+        if (!turns.accept(input.text)) return "";
         latest = input.text;
         const detected = replyLanguage(latest,input.language,dialogue.language);
         setHeard(latest);
@@ -132,6 +134,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
           setRetry(next.retry ? next.hint ?? "Still listening. You can also end and open the saved draft." : "");
           if (next.retry) preserve();
           setCaptionLanguage(spoken);
+          if (next.speech) turns.speaking(next.speech);
           setPrompt(next.text);
           setStatus("Listening");
           return adaptive ? JSON.stringify({speech:next.speech,language:spoken}) : next.speech;
@@ -154,6 +157,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         await Promise.all([attached,microphone]);
         if (signal.aborted || greeted || latest || room.localParticipant.isSpeaking) return "skip";
         greeted=true;
+        turns.speaking(payload);
         setCaptionLanguage(language);
         setPrompt(payload);
         return "ready";

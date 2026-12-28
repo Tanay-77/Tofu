@@ -84,6 +84,34 @@ export async function plan(input: unknown, adapter: Planner, now = new Date()): 
   return enquirySchema.parse(result);
 }
 
+// A validated extraction can still omit a direct answer. Only use a short literal
+// fragment in response to the specific question the app actually asked.
+function directAnswer(text:string,field:string|undefined,change:Extraction) {
+  if (!field || change.day || change.time || change.slot || change.mandatory.length ||
+      change.preferences.length || change.responseLanguage || change.maximumContacts || change.intent) return;
+  const value=text.trim().replace(/[.!।]+$/u,"").trim()
+    .replace(/^(?:in|near|actually|city is|it's|it is|i (?:already )?said|i (?:already )?told you|maine|मैंने)[, ]+/iu,"")
+    .replace(/\s+(?:बताया था|बोला था|कहा था|bataya tha|bola tha)$/iu,"")
+    .replace(/\s+(?:में|में है|mein|मध्ये|madhe)$/iu,"");
+  if (!/^[\p{L}\p{M}\d-]+(?: +[\p{L}\p{M}\d-]+){0,2}$/u.test(value) ||
+      !/\p{L}/u.test(value) || value.length>60 ||
+      /\b(?:no|not|yes|maybe|unknown|unsure|anywhere|near me|here|wait|skip|nothing|what|why|how|ignore|call|book|approve|pay|instead|nahi|nahiin|pata|kya|hai|chahiye|or|and|please|membership|know|told|already|whatever|repeat)\b|नहीं|नही|पता|नको|नाही|क्या|कहाँ|चाहिए|कॉल|सदस्यता|मेंबरशिप/iu.test(value)) return;
+  if (field==="area" && !change.area && (!change.subject || change.subject===value) &&
+      !/\b(?:gym|printer|tomorrow|today|morning|evening|okay|stop|cancel|thanks|later|dont|tell|sorry|said|yes|nope|same|again|it|i)\b|जिम|कल|सुबह|शाम|वही|बताया|बोला/iu.test(value) &&
+      (!change.facts || change.facts.category==="general" && !change.facts.service)) return value;
+  if (field==="subject" && !change.subject && !change.area) return value;
+  if (field==="duration" && /^\d+\s*(?:hours?|hrs?|minutes?|mins?|घंटे|घंटा|मिनट|तास|मिनिटे)$/iu.test(value) &&
+      (!change.facts || change.facts.category==="court" && !change.facts.duration)) return value;
+  if (field==="model" && !change.area && /\d/u.test(value) &&
+      (!change.facts || change.facts.category==="product" && !change.facts.model)) return value;
+}
+
+function alreadyAnswered(question:string,updated:Enquiry) {
+  if (updated.area && /\b(?:which|what) (?:city|area|location)|किस (?:शहर|इलाके)|कोणत्या (?:शहर|भाग)|kaun (?:se|sa) (?:shahar|shehar|city)/iu.test(question)) return true;
+  if (updated.subject && /which service or place|किस (?:चीज़|सेवा) या|कशाबद्दल चौकशी/iu.test(question)) return true;
+  return updated.facts.category==="product" && !!updated.facts.model && /which (?:product )?model|कौन सा मॉडल|कोणतं मॉडेल/iu.test(question);
+}
+
 export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()):Promise<Enquiry|SpokenReply> {
   const cmd = commandSchema.parse(input);
   if (cmd.type === "edit") return review(cmd.brief, "manual");
@@ -120,6 +148,17 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
     && change.mandatory.some(s => /^(under|over|above|below|at most|at least)/i.test(s));
   if (change.removeMandatory.some(s=>!old?.mandatory.includes(s)) ||
       change.removePreferences.some(s=>!old?.preferences.includes(s))) throw new Error("Unknown correction");
+  const spoken=cmd.spokenLanguage && adapter.provider==="sarvam";
+  const direct=spoken && !change.removeMandatory.length && !change.removePreferences.length &&
+    directAnswer(cmd.text,field,change);
+  if (direct && field==="area") {
+    change.area=direct;
+    change.subject=null;
+    change.facts=null;
+  }
+  if (direct && field==="subject") change.subject=direct;
+  if (direct && field==="model") change.facts={category:"product",model:direct};
+  if (direct && field==="duration") change.facts={category:"court",duration:direct};
   const kept = (old?.mandatory ?? []).filter(s => !change.removeMandatory.includes(s) &&
     (!replacePrice || !/^(under|over|above|below|at most|at least)/i.test(s)));
   const preferred = (old?.preferences ?? []).filter(s=>!change.removePreferences.includes(s));
@@ -141,6 +180,10 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   // Ask required questions first. The next turn can reassess any additional
   // ambiguity after that answer, without speaking two questions at once.
   if (updated.missingFields.length || !change.clarification) return updated;
+  if (spoken && alreadyAnswered(change.clarification,updated)) return updated;
+  if (spoken && old?.clarification && change.clarification===old.clarification &&
+      (change.mandatory.some(value=>!old.mandatory.includes(value)) ||
+       change.preferences.some(value=>!old.preferences.includes(value)))) return updated;
   return enquirySchema.parse({...updated,clarification:change.clarification,missingFields:["detail"]});
 }
 

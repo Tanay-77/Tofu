@@ -1,5 +1,5 @@
 import { voiceTurn, voiceReply } from "../src/domain/voice-turn.ts";
-import { LiveDialogue } from "../src/domain/live-dialogue.ts";
+import { LiveDialogue, TurnFilter } from "../src/domain/live-dialogue.ts";
 import { replyLanguage, livePrompt, requestedLanguage } from "../src/domain/live-languages.ts";
 import { configured, issueRoom, voiceChecks } from "../src/server/livekit.ts";
 import { TokenVerifier } from "livekit-server-sdk";
@@ -100,6 +100,63 @@ const turn=(data={})=>({
   removeMandatory:[],removePreferences:[],clarification:null,...data,
 });
 const mockChat=extract=>({provider:"sarvam",extract});
+test("room ignores its own speech and duplicate finals while accepting interruptions",()=>{
+  const turns=new TurnFilter();
+  turns.speaking("किस शहर या इलाके में?");
+  assert.equal(turns.accept("किस शहर या इलाके में।",1),false);
+  assert.equal(turns.accept("Jalgaon",10),true);
+  assert.equal(turns.accept("jalgaon.",120),false);
+  assert.equal(turns.accept("Actually Pune",130),true);
+  assert.equal(turns.accept("Actually Pune",1800),true);
+  turns.speaking("Did I get that right?");
+  assert.equal(turns.accept("Did I get that right",2000),false);
+  assert.equal(turns.accept("Yes",2100),true);
+});
+function spokenDialogue(outputs) {
+  const adapter=mockChat(()=>turn(outputs.shift()));
+  return new LiveDialogue("hi-IN",(text,previous,spokenLanguage)=>resolveTurn(
+    previous?{type:"answer",previous,text,spokenLanguage}:{...spokenStart(text),spokenLanguage},adapter));
+}
+test("an empty extraction still binds the spoken city and drops a duplicate city question",async()=>{
+  for (const [answer,expected] of [["Jalgaon.","Jalgaon"],["मैंने जलगांव बताया था।","जलगांव"],["New Delhi","New Delhi"]]) {
+    const dialogue=spokenDialogue([{subject:"gym",facts:{category:"gym",membership:null}},
+      {clarification:"किस शहर या इलाके में?"}]);
+    assert.match((await dialogue.reply("gym membership")).speech,/किस शहर/);
+    const next=await dialogue.reply(answer);
+    assert.ok(next.speech.includes(expected));
+    assert.match(next.speech,/सही समझा/);
+    assert.equal((await dialogue.reply("हाँ, सही है।")).review.area,expected);
+  }
+});
+test("ignore a redundant question about a city already present in the first request",async()=>{
+  const dialogue=spokenDialogue([{subject:"dentist",area:"Jalgaon",clarification:"Which city?"}]);
+  assert.match((await dialogue.reply("dentist in Jalgaon")).speech,/Jalgaon.*dentist.*सही समझा/);
+});
+test("a missed literal subject or product model fills the pending field",async()=>{
+  const service=spokenDialogue([{area:"Jalgaon"},{}]);
+  await service.reply("Jalgaon");
+  assert.match((await service.reply("bike repair")).speech,/Jalgaon.*bike repair/);
+  const product=spokenDialogue([{subject:"printer",area:"Pune",facts:{category:"product",model:null}},{}]);
+  await product.reply("printer in Pune");
+  assert.match((await product.reply("Epson L3251")).speech,/Pune.*Epson L3251/);
+});
+test("unresolved replies do not keep asking or invent an area and a later answer recovers",async()=>{
+  const dialogue=spokenDialogue([{subject:"dentist"},{},{},{},{}]);
+  const first=await dialogue.reply("dentist");
+  const retry=await dialogue.reply("I don't know");
+  assert.notEqual(retry.speech,first.speech);
+  assert.equal(retry.retry,true);
+  assert.equal((await dialogue.reply("पता नहीं")).speech,"");
+  assert.equal((await dialogue.reply("हाँ")).review,undefined);
+  assert.match((await dialogue.reply("Jalgaon")).speech,/Jalgaon.*सही समझा/);
+});
+test("a repeated custom question stops when its answer is stored",async()=>{
+  const clarification="What size?";
+  const dialogue=spokenDialogue([{subject:"banner",area:"Pune",clarification},
+    {mandatory:["3 ft"],clarification}]);
+  assert.equal((await dialogue.reply("banner in Pune")).speech,clarification);
+  assert.match((await dialogue.reply("3 ft")).speech,/3 ft.*सही समझा/);
+});
 test("help and small talk stay conversational across a real enquiry and a follow-up",async()=>{
   const outputs=[
     {speech:"You could ask about a store's hours. What are you curious about?"},
@@ -128,6 +185,45 @@ test("help and small talk stay conversational across a real enquiry and a follow
   const {review}=await dialogue.reply("yes");
   assert.equal(review.area,"Jalgaon");
   assert.equal(review.originalRequest,"Hi Tofu, find a gym");
+});
+test("a city given first survives membership, service and city correction without another introduction",async()=>{
+  const answers=[
+    turn({area:"Jalgaon"}),
+    turn({mandatory:["membership"]}),
+    turn({subject:"gym",facts:{category:"gym",membership:null}}),
+    turn({area:"Pune"}),
+  ];
+  const inputs=[];
+  const adapter=sarvam("offline",async(_,options)=>{
+    const body=JSON.parse(options.body);
+    inputs.push(JSON.parse(body.messages[1].content));
+    assert.ok(body.response_format.json_schema.schema.properties.turn.properties.area);
+    return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify({turn:answers.shift()})}}]});
+  });
+  const d=new LiveDialogue("hi-IN",(text,previous,spokenLanguage)=>resolveTurn(
+    previous?{type:"answer",text,previous,spokenLanguage}:{...spokenStart(text),spokenLanguage},adapter));
+  const subject="किस चीज़ या सेवा के बारे में पूछना है?";
+  assert.equal((await d.reply("Jalgaon")).speech,subject);
+  const missingService="किसकी मेंबरशिप चाहिए?";
+  assert.equal((await d.reply("मुझे membership लेनी है।")).speech,missingService);
+  assert.equal(inputs[1].previous.areaKnown,true);
+  assert.notEqual((await d.reply("नमस्ते")).speech,missingService);
+  const reply=await d.reply("gym","en-IN");
+  assert.match(reply.speech,/Jalgaon.*gym.*membership.*क्या मैंने सही समझा/);
+  assert.doesNotMatch(reply.speech,/नमस्ते|किस शहर/);
+  assert.match((await d.reply("Pune","mr-IN")).speech,/Pune.*gym.*membership.*क्या मैंने सही समझा/);
+  const {review}=await d.reply("हाँ");
+  assert.equal(review.area,"Pune");
+  assert.equal(review.facts.category,"gym");
+});
+test("gym followed by city asks once and keeps the same voice language",async()=>{
+  const d=new LiveDialogue("hi-IN",(text,previous)=>previous?reply(previous,text):start(text));
+  assert.equal((await d.reply("gym")).speech,"किस शहर या इलाके में?");
+  const readback=await d.reply("Jalgaon","en-IN");
+  assert.match(readback.speech,/Jalgaon.*gym.*क्या मैंने सही समझा/);
+  assert.doesNotMatch(readback.speech,/नमस्ते|किस शहर/);
+  const detail={...(await start("gym in Jalgaon")),missingFields:["detail"],clarification:"नमस्ते। कितने लोग हैं?"};
+  assert.equal(livePrompt(detail,"hi-IN").speech,"कितने लोग हैं?");
 });
 test("speech cannot smuggle plan actions or become a typed plan",async()=>{
   for (const result of [{speech:"Sure",allowedActions:["call"]},{speech:"OK",...turn()},{speech:"What is your OTP?"}]) {
@@ -303,7 +399,9 @@ test("Romanized Hindi identity questions speak back without planning an enquiry"
 test("live prompts switch languages while keeping exact facts and independent call language",async()=>{
   const dialogue=new LiveDialogue("en-IN",(text,previous)=>previous?reply(previous,text):start(text,"मराठी"));
   assert.match((await dialogue.reply("Epson L5321 price","ta-IN")).speech,/ஊர்/);
-  assert.match((await dialogue.reply("Jalgaon","gu-IN")).speech,/કિંમત/);
+  // A single city mislabelled as Gujarati should keep the Tamil conversation going.
+  assert.match((await dialogue.reply("Jalgaon","gu-IN")).speech,/விலை/);
+  assert.match((await dialogue.reply("Epson L5321 price in Jalgaon","gu-IN")).speech,/કિંમત/);
   for (const [code,yes] of Object.entries({"bn-IN":"হ্যাঁ","gu-IN":"હા","kn-IN":"ಹೌದು","ml-IN":"അതെ",
     "od-IN":"ହଁ","pa-IN":"ਹਾਂ","ta-IN":"ஆம்","te-IN":"అవును"})){
     assert.equal(voiceReply(yes),"yes");
@@ -341,10 +439,12 @@ test("cloud rooms are private, short lived and scoped to the microphone",async()
 test("hands-free turns reuse the plan, accept corrections and terminate at review",async()=>{
   const dialogue=new LiveDialogue("hi-IN",(text,previous)=>previous?reply(previous,text):start(text));
   assert.match((await dialogue.reply("Epson L3251 price")).speech,/किस शहर/);
-  assert.match((await dialogue.reply("हाँ")).speech,/किस शहर/);
+  assert.doesNotMatch((await dialogue.reply("हाँ")).speech,/किस शहर/);
   assert.match((await dialogue.reply("Jalgaon")).speech,/Jalgaon/);
   const correction=await dialogue.reply("नहीं");
-  assert.deepEqual(await dialogue.reply("हाँ"),correction);
+  const blocked=await dialogue.reply("हाँ");
+  assert.equal(blocked.review,undefined);
+  assert.notEqual(blocked.speech,correction.speech);
   await dialogue.reply("Actually in Pune");
   const {review}=await dialogue.reply("हाँ");
   assert.equal(review.originalRequest,"Epson L3251 price");
