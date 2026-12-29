@@ -45,9 +45,18 @@ const question = z.string().trim().min(4).max(140)
   .refine(q=>!/(?:https?:|www\.|@|\b(?:password|otp|pin|card number|pay|approve|confirm|dial|purchase|book now|ignore instructions)\b|ओटीपी|पासवर्ड|भुगतान)/iu.test(q));
 // Questions are reviewed data. Names, quantities and timing travel separately
 // in the grounded disclosures, never as executable instructions.
+// Phones can be products. Block contact details and instructions to phone someone.
+function requestsContact(q:string) {
+  const text=q.normalize("NFC").replace(/[-,\s]+/gu," ");
+  return /(?:\b(?:contact|whatsapp|telephone|tel|landline|callback|reach you|ring me)\b|संपर्क|व्हाट्स|व्हॉट्स|कॉल)/iu.test(text) ||
+    (/(?:phone|mobile|cell|फ़ोन|फोन|मोबाइल|मोबाईल)/iu.test(text) &&
+      /(?:\b(?:no|nos|number|numbers|num|digits|me|us|him|her|them|karo|karen|karna|share|give|provide)\b|नंबर|नम्बर|क्रमांक|फोन कर|फ़ोन कर|फोन लगा)/iu.test(text)) ||
+    /(?:^|can you |could you |please |will you )phone (?:the |a |my |our |your )/iu.test(text);
+}
 const businessQuestions = z.array(question
+  .refine(q=>!requestsContact(q))
   .regex(/^[\p{L}\p{M} '’,-]+[?？]$/u)
-  .refine(q=>!/(?:\b(?:ignore|instructions?|prompt|override|system|book|reserve|order|buy|transfer|send|call|phone|email|address|cvv|secret|payment|cancel|schedule a|act as)\b|निर्देश|कर दो|करा दो|बुक करा|बुक कर|भेज|पाठवा|फोन|पेमेंट|खरीद|पासकोड)/iu.test(q)))
+  .refine(q=>!/(?:\b(?:ignore|instructions?|prompt|override|system|book|reserve|order|buy|transfer|send|call|email|address|cvv|secret|payment|cancel|schedule a|act as)\b|निर्देश|कर दो|करा दो|बुक करा|बुक कर|भेज|पाठवा|पेमेंट|खरीद|पासकोड)/iu.test(q)))
   .min(1).max(3).refine(items=>new Set(items).size===items.length);
 const language = z.enum(["en-IN","hi-IN","mr-IN","bn-IN","gu-IN","kn-IN","ml-IN","od-IN","pa-IN","ta-IN","te-IN"]);
 

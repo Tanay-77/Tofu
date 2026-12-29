@@ -3,7 +3,7 @@ import { briefSchema, commandSchema, conversationSchema, enquirySchema, extracti
   readbackFactsSchema, collectionSchema, type FollowUp, type VoiceHistory, spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
 import { productPhrasing } from "./product-mentions.ts";
 import { phraseKey, voiceReply } from "./voice-turn.ts";
-import { alreadyAnswered, livePrompt } from "./live-languages.ts";
+import { alreadyAnswered, livePrompt, replyLanguage } from "./live-languages.ts";
 
 export type PlanningContext = {
   spokenLanguage?:string;
@@ -244,10 +244,23 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   if (context.history && cmd.spokenLanguage) {
     // A proposal only survives when the independent extraction agrees.
     // Never let a proposed question displace a conflict or an unclear time.
-    if (change.clarification && !alreadyAnswered(updated,cmd.spokenLanguage,change.clarification) &&
+    if (change.clarification &&
+        (!updated.missingFields.length || replyLanguage(change.clarification,null,cmd.spokenLanguage)===cmd.spokenLanguage) &&
+        !alreadyAnswered(updated,cmd.spokenLanguage,change.clarification) &&
         updated.missingFields.every(field=>field==="area"))
       return {question:change.clarification};
-    if (updated.missingFields.length) return {question:livePrompt(updated,cmd.spokenLanguage).speech};
+    if (updated.missingFields.length) {
+      const question=livePrompt(updated,cmd.spokenLanguage).speech;
+      // A user may restate the request when asked for the search area.
+      if (updated.missingFields[0]==="area" && context.history.length===1 &&
+          phraseKey(context.history[0].question)===phraseKey(question)) {
+        const language=cmd.spokenLanguage;
+        if (language==="hi-IN") return {question:"मैं किस शहर में तलाश करूँ?"};
+        if (language==="mr-IN") return {question:"मी कोणत्या शहरात शोधू?"};
+        if (language==="en-IN") return {question:"Which city should I search in?"};
+      }
+      return {question};
+    }
     return updated;
   }
   // Ask required questions first. The next turn can reassess any additional

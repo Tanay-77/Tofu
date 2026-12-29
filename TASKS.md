@@ -40,6 +40,7 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 
 - [x] Add fictional discovery, a private participating directory, masked contact cards and lead-only search contracts.
 - [x] Test model-drafted questions from voice through review for an unfamiliar service, corrections and invalid question lists with offline responses.
+- [x] Check clear English with conflicting Marathi detection, preserve questions about opening times and allow phone product enquiries while rejecting contact requests.
 - [x] Check Marathi mixed with English when extraction omits the subject. Recover a service only from user evidence and verify spoken confirmation opens review.
 - [x] Verify category and area are enough for gym discovery. Test unwanted venue questions and matching Jalgaon demo results in Latin and Devanagari scripts.
 - [x] Test that a gym and city reach readback even when a model marks a narrower location or preference essential. Keep time checks for specific trials.

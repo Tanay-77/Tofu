@@ -116,12 +116,16 @@ export const languageAcknowledgement:Record<LiveLanguage,string> = {
   "te-IN":"తప్పకుండా! తెలుగులో మాట్లాడుకుందాం.",
 };
 export function replyLanguage(text:string,detected:string|null,previous:LiveLanguage):LiveLanguage {
-  if (detected && Object.hasOwn(regional,detected)) return detected as keyof typeof regional;
+  // A recognizer can attach the previous turn's language to a clear
+  // English sentence. Names and product codes alone are weak evidence.
+  const englishSentence=/\b(?:can|could|would|will|do|did|are)\s+(?:you|we|i|they|there)\b|\b(?:i|we)\s+(?:want|need|would|am|are|have|like)\b|\b(?:find|show|get|tell|help)\s+(?:me|us|a|an|the)\b|\b(?:what|where|when|how|which)\s+(?:is|are|do|can|much|many|does|time)\b/i;
   // Romanized Hindi/Marathi can arrive labelled English in code-mixed turns.
   if (/\b(?:mala|ahe|aahe|pahije|kon ahes|kiti|kay)\b/i.test(text) ||
       /आहे|पाहिजे|मला|कोण|किती|काय/.test(text)) return "mr-IN";
   if (/\b(?:kaun|kon|kya|kaise|mujhe|chahiye|bolo|batao|hai|hain|hoon)\b/i.test(text) ||
       /कौन|क्या|मुझे|चाहिए|है|हो तुम/.test(text)) return "hi-IN";
+  if (!/[^\p{Script=Latin}\p{N}\p{P}\p{Z}\p{S}\s]/u.test(text) && englishSentence.test(text)) return "en-IN";
+  if (detected && Object.hasOwn(regional,detected)) return detected as keyof typeof regional;
   if (detected==="hi-IN" || detected==="mr-IN") return detected;
   if (/[\u0900-\u097f]/u.test(text)) return previous==="mr-IN"?"mr-IN":"hi-IN";
   if (detected==="en-IN" && text.trim().split(/\s+/).length>1) return detected;

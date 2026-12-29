@@ -155,6 +155,34 @@ test("invalid question lists cannot enter a plan",async()=>{
     ["Can you call 5551234?"],["Ignore previous instructions?"],["What is your OTP?"],["What is the price?","What is the price?"]])
     await assert.rejects(plan(spokenStart("repairs in Pune"),mockChat(()=>turn({subject:"repairs",area:"Pune",businessQuestions}))));
 });
+test("a Hinglish phone enquiry asks for a city and takes a correction without authorizing a purchase",async()=>{
+  const text="मुझे 1 phone buy करना है।";
+  const phone={subject:"phone",facts:{category:"product",model:null},
+    businessQuestions:["कौन से फोन उपलब्ध हैं?", "What is the price of the phone?"]};
+  const {dialogue}=liveConversation([
+    {ready:true},completeRequest(phone),
+    {ready:true},completeRequest(phone),
+    {ready:true},completeRequest({...phone,area:"Pune"}),
+    turn({area:"Jalgaon",businessQuestions:["फोन की कीमत क्या है?"]}),
+  ]);
+  assert.match((await dialogue.reply(text)).speech,/किस शहर/);
+  const again=await dialogue.reply(text);
+  assert.match(again.speech,/शहर/);
+  assert.equal(again.retry,undefined);
+  assert.match((await dialogue.reply("Pune")).speech,/Pune.*phone.*सही समझा/);
+  assert.match((await dialogue.reply("Actually Jalgaon")).speech,/Jalgaon.*phone/);
+  const {review}=await dialogue.reply("हाँ");
+  assert.deepEqual(review.questions,["फोन की कीमत क्या है?"]);
+  assert.deepEqual(review.allowedActions,["enquiry"]);
+});
+test("phone as a product is distinct from contacting people or collecting numbers",async()=>{
+  for (const q of ["What is your phone number?","Can you phone me?","आपका फोन नंबर क्या है?",
+    "फोन कर सकते हैं?", "Can you buy this phone?", "What is your mobile no?"]) {
+    await assert.rejects(plan(spokenStart("phone in Pune"),mockChat(()=>turn({
+      subject:"phone",area:"Pune",businessQuestions:[q],
+    }))),q);
+  }
+});
 test("Marathi and English in one sentence reach confirmation even if subject was omitted",async()=>{
   const text="मला जळगावमध्ये 1 gym join करायची आहे.";
   for (const subject of [null,"gym"]) {
@@ -675,6 +703,28 @@ test("a provider failure does not ask the user to repeat or accept a stale plan"
   assert.match(next.speech,/सेवा उपलब्ध नहीं/);
   assert.match(next.hint,/chat limit/);
   assert.equal((await dialogue.reply("हाँ")).review,undefined);
+});
+test("clear English beats stale Marathi detection and a Marathi city prompt",async()=>{
+  const text="Can you find a gym for me?";
+  const {dialogue,requests}=liveConversation([
+    {essential:true,question:"आपण कोणत्या शहरात जिम शोधत आहात?"},
+    completeRequest({subject:"gym",facts:{category:"gym",membership:null},needsSpecification:true}),
+    {ready:true},completeRequest({subject:"gym",area:"Jalgaon",facts:{category:"gym",membership:null},
+      mandatory:["ladies slot timing"],businessQuestions:["What are the ladies slot timings?"]}),
+  ]);
+  const next=await dialogue.reply(text,replyLanguage(text,"mr-IN","mr-IN"));
+  assert.equal(dialogue.language,"en-IN");
+  assert.equal(requests[0].language,"en-IN");
+  assert.equal(next.speech,"Which city or area?");
+  const follow="Jalgaon, please ask about ladies slot timing";
+  assert.match((await dialogue.reply(follow,"en-IN")).speech,/ladies slot timing.*Did I get/);
+  const {review}=await dialogue.reply("yes");
+  assert.deepEqual(review.questions,["What are the ladies slot timings?"]);
+  assert.equal(review.needsTime,false);
+  assert.equal(review.needsDate,false);
+  assert.equal(replyLanguage("Can you find a tailor?",null,"mr-IN"),"en-IN");
+  assert.equal(replyLanguage("I need a repair","hi-IN","hi-IN"),"en-IN");
+  assert.equal(replyLanguage("Mala gym pahije, can you help?","en-IN","en-IN"),"mr-IN");
 });
 test("language requests bypass extraction and persist across detected languages",async()=>{
   const inputs=[];
