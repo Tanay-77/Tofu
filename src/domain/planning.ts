@@ -1,3 +1,4 @@
+import { groundedConstraint, groundedQuestion } from "./budget.ts";
 import { groundedArea } from "./area.ts";
 import { briefSchema, commandSchema, conversationSchema, enquirySchema, extractionSchema, prompts,
   readbackFactsSchema, collectionSchema, type FollowUp, type VoiceHistory, spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
@@ -42,6 +43,10 @@ function conflict(lines: string[]) {
 
 export function review(brief: Brief, provider: Enquiry["provider"]): Enquiry {
   const b = briefSchema.parse(brief);
+  if (b.businessQuestions) {
+    const constraints=[...b.mandatory,...b.preferences];
+    b.businessQuestions=b.businessQuestions.map(q=>groundedQuestion(q,constraints));
+  }
   const missingFields: Enquiry["missingFields"] = [];
   if (!b.subject) missingFields.push("subject");
   if (!b.businessQuestions && b.facts.category === "product" && !b.facts.model) missingFields.push("model");
@@ -203,8 +208,7 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   if (change.area && change.area!==old?.area)
     change.area=groundedArea(change.area,evidence,old?.area);
   for (const key of ["mandatory","preferences"] as const)
-    if (change[key].some(span=>!literal(span) && !old?.[key].includes(span)))
-      throw new Error("Missing evidence");
+    change[key]=change[key].map(span=>old?.[key].includes(span) ? span : groundedConstraint(span,evidence));
   const timezone = cmd.type === "start" ? cmd.timezone : cmd.previous.timezone;
   const replacePrice = adapter.provider==="fixture" && (field === "conflict" || /actually|instead|change/i.test(cmd.text))
     && change.mandatory.some(s => /^(under|over|above|below|at most|at least)/i.test(s));

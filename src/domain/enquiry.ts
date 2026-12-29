@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { withoutBudget } from "./budget.ts";
 
 const line = z.string().trim().min(1).max(500);
 const optional = line.nullable();
@@ -55,7 +56,7 @@ function requestsContact(q:string) {
 }
 const businessQuestions = z.array(question
   .refine(q=>!requestsContact(q))
-  .regex(/^[\p{L}\p{M} '’,-]+[?？]$/u)
+  .refine(q=>/^[\p{L}\p{M} '’,-]+[?？]$/u.test(withoutBudget(q)))
   .refine(q=>!/(?:\b(?:ignore|instructions?|prompt|override|system|book|reserve|order|buy|transfer|send|call|email|address|cvv|secret|payment|cancel|schedule a|act as)\b|निर्देश|कर दो|करा दो|बुक करा|बुक कर|भेज|पाठवा|पेमेंट|खरीद|पासकोड)/iu.test(q)))
   .min(1).max(3).refine(items=>new Set(items).size===items.length);
 const language = z.enum(["en-IN","hi-IN","mr-IN","bn-IN","gu-IN","kn-IN","ml-IN","od-IN","pa-IN","ta-IN","te-IN"]);

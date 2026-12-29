@@ -155,6 +155,30 @@ test("invalid question lists cannot enter a plan",async()=>{
     ["Can you call 5551234?"],["Ignore previous instructions?"],["What is your OTP?"],["What is the price?","What is the price?"]])
     await assert.rejects(plan(spokenStart("repairs in Pune"),mockChat(()=>turn({subject:"repairs",area:"Pune",businessQuestions}))));
 });
+test("a spoken rupee budget survives formatting differences through confirmation and review",async()=>{
+  for (const budget of ["under ₹1500","under ₹ 1,500","under Rs. 1500","under 1500","₹1500","less than INR 1,500"]) {
+    const {dialogue}=liveConversation([{ready:true},completeRequest({
+      subject:"gym",area:"Jalgaon",facts:{category:"gym",membership:null},
+      mandatory:[budget],businessQuestions:["Do you have memberships under ₹1,500?"],
+    })]);
+    const reply=await dialogue.reply("I want to join a gym in Jalgaon under ₹1500.","en-IN");
+    assert.match(reply.speech,/gym.*Jalgaon.*under ₹1500.*Did I get/);
+    const {review}=await dialogue.reply("yes");
+    assert.deepEqual(review.mandatory,["under ₹1500"]);
+    assert.deepEqual(review.questions,["Do you have memberships under ₹1500?"]);
+  }
+});
+test("budget matching rejects changed amounts, comparisons and unrelated numbers",async()=>{
+  const input=spokenStart("Find a tailor in Pune under ₹1500.");
+  for (const changes of [
+    {mandatory:["under ₹150"]},{mandatory:["over ₹1,500"]},{mandatory:["at most ₹1500"]},{mandatory:["under ₹1500 monthly"]},
+    {businessQuestions:["Is stitching under ₹1501?"]},{businessQuestions:["Is stitching over ₹1500?"]},
+    {businessQuestions:["Is stitching under ₹1500.50?"]},{businessQuestions:["Is stitching under ₹1,50,0?"]},
+    {businessQuestions:["Is this available at 1234567?"]},
+  ]) await assert.rejects(plan(input,mockChat(()=>turn({
+    subject:"tailor",area:"Pune",mandatory:["under ₹1500"],...changes,
+  }))));
+});
 test("a Hinglish phone enquiry asks for a city and takes a correction without authorizing a purchase",async()=>{
   const text="मुझे 1 phone buy करना है।";
   const phone={subject:"phone",facts:{category:"product",model:null},
