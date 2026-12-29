@@ -1,11 +1,13 @@
+import { groundedArea } from "./area.ts";
 import { briefSchema, commandSchema, conversationSchema, enquirySchema, extractionSchema, prompts,
-  collectionSchema, type FollowUp, type VoiceHistory, spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
+  readbackFactsSchema, collectionSchema, type FollowUp, type VoiceHistory, spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
 import { productPhrasing } from "./product-mentions.ts";
-import { voiceReply } from "./voice-turn.ts";
+import { phraseKey, voiceReply } from "./voice-turn.ts";
 import { livePrompt } from "./live-languages.ts";
 
 export type PlanningContext = {
   spokenLanguage?:string;
+  businessLanguage?:Brief["businessLanguage"];
   history?:VoiceHistory;
   readback?:boolean;
   previous?:Pick<Brief,"subject"|"facts"|"intent"|"date"|"timeWindow"|"mandatory"|"preferences"|"clarification"> & {areaKnown:boolean};
@@ -42,14 +44,14 @@ export function review(brief: Brief, provider: Enquiry["provider"]): Enquiry {
   const b = briefSchema.parse(brief);
   const missingFields: Enquiry["missingFields"] = [];
   if (!b.subject) missingFields.push("subject");
-  if (b.facts.category === "product" && !b.facts.model) missingFields.push("model");
+  if (!b.businessQuestions && b.facts.category === "product" && !b.facts.model) missingFields.push("model");
   if (conflict(b.mandatory)) missingFields.push("conflict");
   if (b.needsDate && !b.date) missingFields.push("date");
   if (b.needsTime && !b.timeWindow) missingFields.push("time");
   if (!b.area) missingFields.push("area");
-  if (b.facts.category === "court" && b.needsTime && !b.facts.duration) missingFields.push("duration");
+  if (!b.businessQuestions && b.facts.category === "court" && b.needsTime && !b.facts.duration) missingFields.push("duration");
   if (b.clarification) missingFields.push("detail");
-  const questions = {
+  const questions = b.businessQuestions ?? {
     product: ["Is the exact model in stock?", "What is the total price including GST?"],
     court: [b.needsTime ? "Is the court free for the requested time?" : "What are the court's opening hours?", "What is the full court fee?"],
     housing: ["What does the rent include?", "How much is the deposit?"],
@@ -128,25 +130,28 @@ function claimsOutcome(line:string) {
 
 async function collectRequest(adapter:Planner,text:string,context:PlanningContext) {
   const deadline=AbortSignal.timeout(20000);
+  let proposal:string|null=null;
   if (!context.readback) {
     const answer=await adapter.extract(text,undefined,context,deadline);
     const turn=collectionSchema.parse({turn:answer}).turn;
     if ("question" in turn && turn.essential && !claimsOutcome(turn.question) &&
-        !context.history?.some(pair=>pair.question===turn.question)) return {question:turn.question};
-    if ("speech" in turn && !claimsOutcome(turn.speech)) return turn;
+        !context.history?.some(pair=>phraseKey(pair.question)===phraseKey(turn.question))) proposal=turn.question;
+    if ("speech" in turn && !claimsOutcome(turn.speech) && !/[?？]/u.test(turn.speech)) return turn;
   }
   // A fresh extraction sees only the actual exchange, never a proposed
   // answer that was withheld. Unknown details remain nullable for review.
   const facts=await adapter.extract(text,undefined,{...context,readback:true},deadline);
-  return extractionSchema.parse(facts);
+  const {needsSpecification,...draft}=readbackFactsSchema.parse(facts);
+  return {...draft,clarification:needsSpecification ? proposal : null,removeMandatory:[],removePreferences:[]};
 }
 
 export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()):Promise<Enquiry|SpokenReply|FollowUp> {
   const cmd = commandSchema.parse(input);
-  if (cmd.type === "edit") return review(cmd.brief, "manual");
+  if (cmd.type === "edit") return review({...cmd.brief,businessQuestions:undefined}, "manual");
   const old = cmd.type === "answer" ? cmd.previous : undefined;
   const field = old?.missingFields[0];
-  const context:PlanningContext = {spokenLanguage:cmd.spokenLanguage};
+  const context:PlanningContext = {spokenLanguage:cmd.spokenLanguage,
+    businessLanguage:cmd.type==="start" ? cmd.businessLanguage : old?.businessLanguage};
   if (cmd.type==="start" && cmd.history) {
     if (!cmd.spokenLanguage || adapter.provider!=="sarvam") throw new Error("Invalid conversation");
     context.history=cmd.history;
@@ -160,8 +165,8 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   let result:unknown;
   if (context.history) {
     const collected=await collectRequest(adapter,cmd.text,context);
-    if ("question" in collected || "speech" in collected) return collected;
-    result={...collected,clarification:null,removeMandatory:[],removePreferences:[]};
+    if ("speech" in collected) return collected;
+    result=collected;
   } else {
     result=await adapter.extract(cmd.text,field,context);
   }
@@ -173,7 +178,7 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
     return reply;
   }
   const change = adapter.provider==="fixture" ?
-    {...extractionSchema.parse(result),clarification:null,removeMandatory:[],removePreferences:[]} :
+    {...extractionSchema.parse(result),businessQuestions:undefined,clarification:null,removeMandatory:[] as string[],removePreferences:[] as string[]} :
     conversationSchema.parse(result);
   if (change.subject && change.subject!==old?.subject && !supportedSpan(change.subject))
     throw new Error("Missing subject evidence");
@@ -185,8 +190,8 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
       : key==="service" ? supportedSpan(value) : literal(value);
     if (!supported) throw new Error("Missing fact evidence");
   }
-  if (change.area && change.area!==old?.area && !literal(change.area))
-    throw new Error("Missing area evidence");
+  if (change.area && change.area!==old?.area)
+    change.area=groundedArea(change.area,evidence,old?.area);
   for (const key of ["mandatory","preferences"] as const)
     if (change[key].some(span=>!literal(span) && !old?.[key].includes(span)))
       throw new Error("Missing evidence");
@@ -206,20 +211,12 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   if (direct && field==="subject") change.subject=direct;
   if (direct && field==="model") change.facts={category:"product",model:direct};
   if (direct && field==="duration") change.facts={category:"court",duration:direct};
-  // Keep a literal gym search in the gym directory even if the provider
-  // returned a bare subject without category facts.
-  if (!change.subject && !old?.subject && change.facts?.category==="gym") {
-    change.subject=evidence.map(text=>text.match(/(?<![\p{L}\p{M}])(?:gyms?|जिम)(?![\p{L}\p{M}])/iu)?.[0]).find(Boolean) ?? null;
-  }
-  if (change.subject && /^(?:gyms?|जिम|व्यायामशाळा)$/iu.test(change.subject) &&
-      (!change.facts || change.facts.category==="general" && (!change.facts.service || change.facts.service===change.subject)))
-    change.facts={category:"gym",membership:null};
   const kept = (old?.mandatory ?? []).filter(s => !change.removeMandatory.includes(s) &&
     (!replacePrice || !/^(under|over|above|below|at most|at least)/i.test(s)));
   const preferred = (old?.preferences ?? []).filter(s=>!change.removePreferences.includes(s));
   const updated = review({
     originalRequest: old?.originalRequest ?? evidence[0], sourceLanguage: old?.sourceLanguage ?? change.sourceLanguage,
-    businessLanguage: cmd.type === "start" ? cmd.businessLanguage : cmd.previous.businessLanguage,
+    businessLanguage: context.businessLanguage, businessQuestions:change.businessQuestions,
     responseLanguage: change.responseLanguage ?? (cmd.type === "start" ? cmd.responseLanguage : cmd.previous.responseLanguage),
     timezone, intent: change.intent ?? old?.intent ?? "details",
     area: change.area ?? old?.area ?? null, subject: change.subject ?? old?.subject ?? null,
@@ -234,8 +231,14 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   }, adapter.provider);
   // An early "ready" is recoverable: keep the actual conversation until
   // validation succeeds. Partial extractions never replace the user's words.
-  if (context.history && cmd.spokenLanguage && updated.missingFields.length)
-    return {question:livePrompt(updated,cmd.spokenLanguage).speech};
+  if (context.history && cmd.spokenLanguage) {
+    // A proposal only survives when the independent extraction agrees.
+    // Never let a proposed question displace a conflict or an unclear time.
+    if (change.clarification && updated.missingFields.every(field=>field==="area"))
+      return {question:change.clarification};
+    if (updated.missingFields.length) return {question:livePrompt(updated,cmd.spokenLanguage).speech};
+    return updated;
+  }
   // Ask required questions first. The next turn can reassess any additional
   // ambiguity after that answer, without speaking two questions at once.
   if (updated.missingFields.length || !change.clarification) return updated;

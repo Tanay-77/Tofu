@@ -59,6 +59,7 @@ function localQuestions(b:Brief, language:"hi-IN"|"mr-IN") {
     "नमस्कार, मी टोफू, एक एआय सहाय्यक आहे. एका चौकशीसाठी बोलू शकतो का?",
     "तुम्हाला कोणत्या भाषेत बोलायला आवडेल?", request+" उपलब्ध आहे का?",
   ];
+  if (b.businessQuestions) return [...lines.slice(0,2), ...b.businessQuestions];
   const category = b.facts.category;
   if (category==="court" && !b.needsTime)
     lines.push(hi ? "कोर्ट कितने बजे खुलता और बंद होता है?" : "कोर्ट उघडण्याची आणि बंद होण्याची वेळ काय आहे?");
@@ -81,9 +82,10 @@ function localQuestions(b:Brief, language:"hi-IN"|"mr-IN") {
 
 function questions(b: Brief, bolna: boolean, defaults: string[]) {
   const intro = ["I’m Tofu, an AI assistant. May I ask about an enquiry?", "Which language do you prefer?"];
-  if (!bolna) return [...intro, ...defaults];
+  if (!bolna && !b.businessQuestions) return [...intro, ...defaults];
   if (b.businessLanguage==="हिन्दी") return localQuestions(b,"hi-IN");
   if (b.businessLanguage==="मराठी") return localQuestions(b,"mr-IN");
+  if (b.businessQuestions) return [...intro, ...b.businessQuestions];
   const w = b.timeWindow;
   const time = w && [w.relation, w.from, w.relation === "between" && "and", w.until, b.timezone].filter(Boolean).join(" ");
   const detail = Object.entries(b.facts).find(([key]) => key !== "category")?.[1];

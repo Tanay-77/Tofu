@@ -9,7 +9,7 @@ const adapter: Planner = { provider: "fixture", extract: fixture };
 const start = (text: string, timezone = "Asia/Kolkata", provider = adapter) =>
   plan({ type: "start", text, timezone, responseLanguage: "Marathi" }, provider, now);
 const answer = (previous: Enquiry, text: string) => plan({ type: "answer", previous, text }, adapter, now);
-const chatFacts=(text:string)=>({...fixture(text),clarification:null,removeMandatory:[],removePreferences:[]});
+const chatFacts=(text:string)=>({...fixture(text),businessQuestions:["What options are available?"],clarification:null,removeMandatory:[],removePreferences:[]});
 const request = "Kal subah slot hai kya, check kar do.";
 
 test("Hinglish asks one question and keeps languages separate", async () => {

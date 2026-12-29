@@ -1,7 +1,7 @@
 import type { Enquiry, FollowUp, SpokenReply, VoiceHistory } from "./enquiry.ts";
 import { PlanningUnavailable } from "./planning-error.ts";
 import type { Language } from "./speech.ts";
-import { copyFor, voiceReply } from "./voice-turn.ts";
+import { copyFor, phraseKey, voiceReply } from "./voice-turn.ts";
 import { introduction, languageAcknowledgement, livePrompt, regionalCopy, requestedLanguage, type LiveLanguage } from "./live-languages.ts";
 
 const unavailable:Record<LiveLanguage,string> = {
@@ -17,10 +17,6 @@ const unavailable:Record<LiveLanguage,string> = {
   "ta-IN":"நீங்கள் சொன்னதைக் கேட்டேன். இப்போது திட்டமிட முடியவில்லை. சிறிது நேரம் கழித்து முயற்சிக்கவும்.",
   "te-IN":"మీ మాట విన్నాను. ఇప్పుడు ప్రణాళిక సిద్ధం చేయలేకపోతున్నాను. కాసేపటి తర్వాత ప్రయత్నించండి.",
 };
-
-function phraseKey(text:string) {
-  return text.normalize("NFC").toLowerCase().replace(/[\p{P}\s]/gu,"");
-}
 
 // Keep just the last exchange in memory for this room. A duplicate final
 // transcript can arrive before the first planner request has returned.

@@ -1,3 +1,4 @@
+import { demoCity } from "../domain/area.ts";
 import { scenarios } from "./scenarios.ts";
 import { listings } from "../domain/discovery.ts";
 
@@ -11,7 +12,8 @@ const names = {
 const areas = ["Jalgaon", "Pune", "Mumbai", "Delhi", "Koramangala", "Bengaluru"];
 
 export const demo = listings("demo", ({ area, category }) => {
-  const query=/^(?:जलगांव|जलगाँव|जलगाव|जळगाव)$/u.test(area) ? "Jalgaon" : area;
+  // Only fictional results use city-wide fixtures for a neighbourhood.
+  const query=demoCity(area);
   const index = areas.findIndex(a => a.toLowerCase() === query.toLowerCase());
   if (index < 0) return [];
   return names[category].map((name, i) => ({

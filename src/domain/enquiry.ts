@@ -43,6 +43,12 @@ export const prompts = {
 const question = z.string().trim().min(4).max(140)
   .regex(/^[^?？!\r\n<>]+[?？]$/u)
   .refine(q=>!/(?:https?:|www\.|@|\b(?:password|otp|pin|card number|pay|approve|confirm|dial|purchase|book now|ignore instructions)\b|ओटीपी|पासवर्ड|भुगतान)/iu.test(q));
+// Questions are reviewed data. Names, quantities and timing travel separately
+// in the grounded disclosures, never as executable instructions.
+const businessQuestions = z.array(question
+  .regex(/^[\p{L}\p{M} '’,-]+[?？]$/u)
+  .refine(q=>!/(?:\b(?:ignore|instructions?|prompt|override|system|book|reserve|order|buy|transfer|send|call|phone|email|address|cvv|secret|payment|cancel|schedule a|act as)\b|निर्देश|कर दो|करा दो|बुक करा|बुक कर|भेज|पाठवा|फोन|पेमेंट|खरीद|पासकोड)/iu.test(q)))
+  .min(1).max(3).refine(items=>new Set(items).size===items.length);
 const language = z.enum(["en-IN","hi-IN","mr-IN","bn-IN","gu-IN","kn-IN","ml-IN","od-IN","pa-IN","ta-IN","te-IN"]);
 
 export const briefSchema = z.strictObject({
@@ -53,6 +59,7 @@ export const briefSchema = z.strictObject({
   maximumContacts: limit, allowedActions: z.tuple([z.literal("enquiry")]),
   needsTime: z.boolean(), needsDate: z.boolean(),
   clarification: question.optional(),
+  businessQuestions: businessQuestions.optional(),
 });
 export const enquirySchema = briefSchema.extend({
   missingFields: z.array(z.enum(Object.keys(prompts) as (keyof typeof prompts)[])),
@@ -80,7 +87,11 @@ export const extractionSchema = z.strictObject({
 });
 export type Extraction = z.infer<typeof extractionSchema>;
 
+export const readbackFactsSchema = extractionSchema.extend({
+  businessQuestions, needsSpecification:z.boolean(),
+});
 export const conversationSchema = extractionSchema.extend({
+  businessQuestions,
   clarification: question.nullable(),
   removeMandatory: list,
   removePreferences: list,

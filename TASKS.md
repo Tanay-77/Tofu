@@ -39,7 +39,10 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 ## 4 · Discovery and contact review
 
 - [x] Add fictional discovery, a private participating directory, masked contact cards and lead-only search contracts.
+- [x] Test model-drafted questions from voice through review for an unfamiliar service, corrections and invalid question lists with offline responses.
 - [x] Verify category and area are enough for gym discovery. Test unwanted venue questions and matching Jalgaon demo results in Latin and Devanagari scripts.
+- [x] Test that a gym and city reach readback even when a model marks a narrower location or preference essential. Keep time checks for specific trials.
+- [x] Verify multi-part areas against user utterances, including repeated neighbourhood names and Marathi city spellings. Keep city-wide matching limited to simulated results.
 - [x] Review selected contacts, area, questions, permitted disclosures and limits. Separate public simulation from pilot-only test approval.
 - [x] Bind short-lived approvals to server-owned reviews and revalidate before a single no-dial rehearsal.
 - [x] Test duplicate, missing and ineligible recipients, expiry, forged and replayed requests, changed selections, consent withdrawal and browser journeys.

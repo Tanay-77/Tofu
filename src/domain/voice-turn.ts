@@ -35,6 +35,10 @@ const words = {
 };
 export function copyFor(language:Language) { return words[language]; }
 
+export function phraseKey(text:string) {
+  return text.normalize("NFC").toLowerCase().replace(/[\p{P}\s]/gu,"");
+}
+
 export function voiceReply(text:string) {
   const answer = text.trim().toLowerCase().replace(/[.!।,?]+$/u,"").replace(/[,，\s]+/gu," ").trim();
   if (/^(?:yes (?:that's right|that is correct|correct)|(?:हाँ|हां|जी) (?:जी|बिल्कुल|सही है|ठीक है|बिलकुल सही है)|(?:haan|han|ha) (?:sahi hai|bilkul|theek hai)|हो अगदी बरोबर)$/u.test(answer)) return "yes";
@@ -66,16 +70,11 @@ export function timingOf(b:Brief, language:Language) {
 
 export function voiceTurn(plan:Enquiry, language:Language) {
   const c = words[language];
-  const membership=plan.facts.category==="gym" && plan.mandatory.find(value=>/^(membership|मेंबरशिप|सदस्यता)$/iu.test(value));
-  const subject = [subjectOf(plan),membership].filter(Boolean).join(" ");
-  const requirements=plan.mandatory.filter(value=>value!==membership);
+  const subject = subjectOf(plan);
+  const requirements = plan.mandatory;
   const goal = c[plan.intent];
   const area = plan.area;
-  const gymSearch=plan.facts.category==="gym" && /^(?:gyms?|जिम|व्यायामशाळा)$/iu.test(plan.subject ?? "") && plan.intent==="details";
-  const intro = gymSearch && area ? [language==="hi-IN" ? "आप "+area+" में "+subject+" ढूँढ रहे हैं और फीस और समय जानना चाहते हैं।" :
-    language==="mr-IN" ? "तुम्हाला "+area+" मध्ये "+subject+" शोधून फी आणि वेळा जाणून घ्यायच्या आहेत." :
-    "You want to find "+subject+" options in "+area+" and check fees and hours"] :
-    language==="hi-IN" ? [area && area+" में", subject && subject+" "+goal+" पूछूँगी।"] :
+  const intro = language==="hi-IN" ? [area && area+" में", subject && subject+" "+goal+" पूछूँगी।"] :
     language==="mr-IN" ? [area && area+" मध्ये", subject && subject+" "+goal+" विचारेन."] :
     [subject && "I'll check "+goal+" "+subject, area && "in "+area];
   const timing = timingOf(plan,language);
