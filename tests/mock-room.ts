@@ -31,6 +31,9 @@ export class Room {
         }});
       }
     },{},this.remoteParticipants.get("agent"));
+    Object.assign(window,{setMockSpeech:(speaking:boolean)=>{
+      this.remoteParticipants.get("agent")!.isSpeaking=speaking;
+    }});
     Object.assign(window,{interruptMock:()=>{this.localParticipant.isSpeaking=true;}});
   }
   removeAllListeners(){}

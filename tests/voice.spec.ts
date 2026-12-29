@@ -20,7 +20,11 @@ test("hands-free room denies guests, then reaches review without triggering a ca
       .mockTurn({callerIdentity:"agent",payload}),payload);
   }
   const greeting="Namaste, I'm Tofu. What can I help you with?";
+  await page.evaluate(()=>Reflect.get(window,"setMockSpeech")(false));
   expect(await page.evaluate(payload=>Reflect.get(window,"mockReady")({callerIdentity:"agent",payload}),greeting)).toBe("ready");
+  await expect(page.getByText("Tofu is speaking")).toHaveCount(0);
+  await expect(page.getByText(greeting)).toHaveCount(0);
+  await page.evaluate(()=>Reflect.get(window,"setMockSpeech")(true));
   await expect(page.getByText(greeting)).toBeVisible();
   expect(await say(greeting)).toBe("");
   expect(await say("Hello Tofu, what can you do?")).toContain("opening hours");

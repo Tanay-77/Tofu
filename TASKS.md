@@ -40,6 +40,7 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 
 - [x] Add fictional discovery, a private participating directory, masked contact cards and lead-only search contracts.
 - [x] Test model-drafted questions from voice through review for an unfamiliar service, corrections and invalid question lists with offline responses.
+- [x] Test that the worker waits out short startup noise and skips the greeting if a real first turn arrives.
 - [x] Verify offline that brief noise during planning preserves the reply, corrections suppress stale speech and repeated prompts still have spoken text.
 - [x] Test rupee budget formatting through spoken confirmation and reject altered amounts and changed price limits.
 - [x] Check clear English with conflicting Marathi detection, preserve questions about opening times and allow phone product enquiries while rejecting contact requests.

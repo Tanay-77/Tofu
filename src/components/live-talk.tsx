@@ -88,10 +88,13 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
       const room = new sdk.Room();
       const audio = new Audio();
       let monitor:number|undefined;
+      let playCheck:number|undefined;
+      let greeting="";
       audio.autoplay = true;
       let connected = false;
       signal.addEventListener("abort",()=>{
         clearInterval(monitor);
+        clearTimeout(playCheck);
         audio.onpause = null;
         audio.pause();
         audio.srcObject = null;
@@ -123,6 +126,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         }
         if (!turns.accept(input.text)) return "";
         setOpenReview(null);
+        greeting="";
         latest = input.text;
         const detected = replyLanguage(latest,input.language,dialogue.language);
         setHeard(latest);
@@ -169,11 +173,12 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
       room.localParticipant.registerRpcMethod("tofu.ready",async({callerIdentity,payload})=>{
         if (!room.remoteParticipants.get(callerIdentity)?.isAgent || !payload || payload.length>160) return "skip";
         await Promise.all([attached,microphone]);
-        if (signal.aborted || greeted || latest || room.localParticipant.isSpeaking) return "skip";
+        if (signal.aborted || greeted || latest) return "skip";
         greeted=true;
         turns.speaking(payload);
-        setCaptionLanguage(language);
-        setPrompt(payload);
+        // The worker defers speech during mic startup noise. Wait for
+        // remote speech before displaying the greeting as a spoken reply.
+        greeting=payload;
         return "ready";
       });
       room.on(sdk.RoomEvent.TrackSubscribed,(track,_,participant)=>{
@@ -185,15 +190,30 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
         monitor = window.setInterval(()=>{
           if (signal.aborted) return;
           const interrupted = room.localParticipant.isSpeaking;
-          setOutput(!interrupted && participant.isSpeaking && !audio.paused && !audio.muted
-            ? Math.max(.06,participant.audioLevel) : 0);
+          const playing=participant.isSpeaking && !audio.paused && !audio.muted;
+          if (playing && greeting && !latest) {
+            setCaptionLanguage(language);
+            setPrompt(greeting);
+            greeting="";
+          }
+          setOutput(!interrupted && playing ? Math.max(.06,participant.audioLevel) : 0);
         },80);
         setStatus("Listening");
         function resume() {
-          // A silent remote track can defer 'playing' until the first speech packet.
-          void audio.play().then(()=>{if (!signal.aborted) { setUnlock(null); ready(); }})
-            .catch(()=>{if (!signal.aborted) setUnlock(()=>resume);});
-          if (!audio.paused) ready();
+          // Wait for autoplay rejection before releasing the worker. On
+          // silent streams play() can also wait for the first speech packet.
+          clearTimeout(playCheck);
+          const playing=audio.play();
+          playCheck=window.setTimeout(()=>{
+            if (!signal.aborted && !audio.paused && !audio.muted) ready();
+          },300);
+          void playing.then(()=>{
+            clearTimeout(playCheck);
+            if (!signal.aborted && !audio.paused) { setUnlock(null); ready(); }
+          }).catch(()=>{
+            clearTimeout(playCheck);
+            if (!signal.aborted) setUnlock(()=>resume);
+          });
         }
         // The browser can pause remote playback after the initial play
         // succeeds. Offer the same user gesture to restore it mid-session.
@@ -205,6 +225,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
       room.on(sdk.RoomEvent.TrackUnsubscribed,(track,_,participant)=>{
         if (!participant.isAgent || track.kind!==sdk.Track.Kind.Audio) return;
         audio.onpause=null;
+        clearTimeout(playCheck);
         clearInterval(monitor);
         setOutput(0);
       });

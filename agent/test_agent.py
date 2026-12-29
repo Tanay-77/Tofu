@@ -24,6 +24,27 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.remote.perform_rpc.await_args.kwargs["method"], "tofu.ready")
         self.voice.say.assert_called_once_with(greetings["hi-IN"], allow_interruptions=True, add_to_chat_ctx=False)
 
+    async def test_greeting_recovers_after_microphone_startup_noise(self):
+        self.remote.perform_rpc.return_value = "ready"
+        self.assistant.state_changed(SimpleNamespace(new_state="speaking"))
+        task = asyncio.create_task(self.assistant.greet("en-IN", True))
+        await asyncio.sleep(0)
+        self.voice.say.assert_not_called()
+        self.assistant.state_changed(SimpleNamespace(new_state="listening"))
+        await task
+        self.voice.say.assert_called_once_with(greetings["en-IN"], allow_interruptions=True,
+                                               add_to_chat_ctx=False)
+
+    async def test_speech_while_waiting_for_quiet_cancels_greeting(self):
+        self.remote.perform_rpc.return_value = "ready"
+        self.assistant.state_changed(SimpleNamespace(new_state="speaking"))
+        task = asyncio.create_task(self.assistant.greet("en-IN", True))
+        await asyncio.sleep(0)
+        self.assistant.transcribed(SimpleNamespace(is_final=True, language="en-IN", transcript="Hi"))
+        self.assistant.state_changed(SimpleNamespace(new_state="listening"))
+        await task
+        self.voice.say.assert_not_called()
+
     async def test_disconnected_browser_does_not_trigger_a_late_greeting(self):
         self.remote.perform_rpc.side_effect = TimeoutError()
         await self.assistant.greet("en-IN", True)
@@ -32,6 +53,8 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
     async def test_user_can_speak_first(self):
         async def interrupt(**kwargs):
             self.assistant.state_changed(SimpleNamespace(new_state="speaking"))
+            self.assistant.transcribed(SimpleNamespace(is_final=True, language="en-IN", transcript="Hello"))
+            self.assistant.state_changed(SimpleNamespace(new_state="listening"))
             return "ready"
         self.remote.perform_rpc.side_effect = interrupt
         await self.assistant.greet("en-IN", True)

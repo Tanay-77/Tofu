@@ -53,8 +53,21 @@ class Tofu(Agent):
                 return  # The browser may already have left.
             if ready != "ready":
                 return
-        if not self.generation and self.quiet.is_set() and self.session.user_state != "speaking":
+        # Publishing the microphone can briefly trip speech detection.
+        # Let it settle, but never greet over an actual first turn.
+        if await self.can_speak(0):
             self.session.say(greetings[language], allow_interruptions=True, add_to_chat_ctx=False)
+
+    async def can_speak(self, generation):
+        if generation != self.generation:
+            return False
+        if not self.quiet.is_set():
+            try:
+                await asyncio.wait_for(self.quiet.wait(), timeout=2.0)
+            except asyncio.TimeoutError:
+                return False
+        return (generation == self.generation and self.quiet.is_set()
+                and self.session.user_state != "speaking")
 
     def transcribed(self, event):
         if event.is_final:
@@ -91,16 +104,8 @@ class Tofu(Agent):
         except Exception:
             self.session.shutdown(drain=False)
             raise StopResponse() from None
-        # A short noise during the RPC need not discard a valid reply.
-        # Wait for quiet, but never speak across a new turn or a long interruption.
-        if answer and current == self.generation and not self.quiet.is_set():
-            try:
-                await asyncio.wait_for(self.quiet.wait(), timeout=2.0)
-            except asyncio.TimeoutError:
-                raise StopResponse() from None
-        # Preserve the planner update but never read an outdated answer over a correction.
-        if (current == self.generation and self.session.user_state != "speaking"
-                and answer.strip() and len(answer) <= 300):
+        # Preserve the planner update without reading an old reply over a correction.
+        if answer.strip() and len(answer) <= 300 and await self.can_speak(current):
             if self.adaptive:
                 self.session.tts.update_options(target_language_code=reply["language"], speaker=SPEAKER)
             self.session.say(answer, allow_interruptions=True, add_to_chat_ctx=False)
