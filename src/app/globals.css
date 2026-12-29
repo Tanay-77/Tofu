@@ -175,7 +175,12 @@ dialog:has(.voice-session)::backdrop { background:#241c3a52; backdrop-filter: bl
 .voice-status { display:flex; align-items:center; gap:12px; color:#612ed7; font-weight:650; }
 .voice-status time { color:var(--color-muted); font-variant-numeric:tabular-nums; font-size:14px; font-weight:450; }
 .voice-captions { max-height:23svh; overflow:auto; overflow-wrap:anywhere; font-size:18px; line-height:1.45; }
-.button.voice-end { color:#a22c40; background:#ffe9eb; padding:0 22px; min-height:50px; }
+.voice-session > .button {
+  width: min(100%, 14rem);
+  min-height: 50px;
+  padding: 10px 22px;
+}
+.button.voice-end { color:#a22c40; background:#ffe9eb; }
 .button.voice-end:enabled:hover { background:#ffdadf; }
 .voice-mouth { transform-box:fill-box; transform-origin:center; }
 @media (prefers-reduced-motion:no-preference) {

@@ -33,6 +33,8 @@ class Tofu(Agent):
         self.participant = participant
         self.identity = identity
         self.generation = 0
+        self.quiet = asyncio.Event()
+        self.quiet.set()
         self.adaptive = adaptive
         self.detected = None
         self.greeting_started = False
@@ -51,26 +53,30 @@ class Tofu(Agent):
                 return  # The browser may already have left.
             if ready != "ready":
                 return
-        if not self.generation and self.session.user_state != "speaking":
+        if not self.generation and self.quiet.is_set() and self.session.user_state != "speaking":
             self.session.say(greetings[language], allow_interruptions=True, add_to_chat_ctx=False)
 
     def transcribed(self, event):
         if event.is_final:
+            if (event.transcript or "").strip():
+                self.generation += 1
             code = str(event.language or "").split("-")[0].lower()
             detected = ("od" if code == "or" else code) + "-IN"
             self.detected = detected if detected in languages else None
 
     def state_changed(self, event):
         if event.new_state == "speaking":
-            self.generation += 1
-            if self.session.current_speech:
-                self.session.interrupt()
+            # Let LiveKit pause playout so a false interruption can resume.
+            self.quiet.clear()
+        else:
+            self.quiet.set()
 
     async def on_user_turn_completed(self, turn_ctx, new_message):
         text = (new_message.text_content or "").strip()
-        current = self.generation
         if not text:
             raise StopResponse()
+        self.generation += 1
+        current = self.generation
         try:
             payload = json.dumps({"text": text, "language": self.detected}, ensure_ascii=False)
             answer = await self.participant.perform_rpc(
@@ -85,6 +91,13 @@ class Tofu(Agent):
         except Exception:
             self.session.shutdown(drain=False)
             raise StopResponse() from None
+        # A short noise during the RPC need not discard a valid reply.
+        # Wait for quiet, but never speak across a new turn or a long interruption.
+        if answer and current == self.generation and not self.quiet.is_set():
+            try:
+                await asyncio.wait_for(self.quiet.wait(), timeout=2.0)
+            except asyncio.TimeoutError:
+                raise StopResponse() from None
         # Preserve the planner update but never read an outdated answer over a correction.
         if (current == self.generation and self.session.user_state != "speaking"
                 and answer.strip() and len(answer) <= 300):
@@ -101,7 +114,7 @@ def make_session(language, adaptive=True):
         tts=sarvam.TTS(model="bulbul:v3", target_language_code=language,
                        speaker=SPEAKER, speech_sample_rate=22050),
         turn_handling={"turn_detection": "stt", "interruption": {
-            "enabled": True, "resume_false_interruption": False,
+            "enabled": True, "resume_false_interruption": True, "false_interruption_timeout": 2.0,
         }},
     )
 

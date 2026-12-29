@@ -22,8 +22,13 @@ export class Room {
     if(event!=="track") return;
     this.subscribe=()=>listener({
       kind:"audio", once(){}, attach(audio:HTMLAudioElement){
-        Object.defineProperty(audio,"paused",{value:false});
-        audio.play=async()=>{};
+        let paused=false;
+        Object.defineProperty(audio,"paused",{get:()=>paused});
+        audio.play=async()=>{paused=false;};
+        Object.assign(window,{pauseMockSpeaker:()=>{
+          paused=true;
+          audio.dispatchEvent(new Event("pause"));
+        }});
       }
     },{},this.remoteParticipants.get("agent"));
     Object.assign(window,{interruptMock:()=>{this.localParticipant.isSpeaking=true;}});

@@ -515,7 +515,10 @@ test("unresolved replies do not keep asking or invent an area and a later answer
   const retry=await dialogue.reply("I don't know");
   assert.notEqual(retry.speech,first.speech);
   assert.equal(retry.retry,true);
-  assert.equal((await dialogue.reply("पता नहीं")).speech,"");
+  const next=await dialogue.reply("पता नहीं");
+  assert.ok(next.speech.length>0);
+  assert.equal(next.speech,next.text);
+  assert.equal(dialogue.canReview,false);
   assert.equal((await dialogue.reply("हाँ")).review,undefined);
   assert.match((await dialogue.reply("Jalgaon")).speech,/Jalgaon.*सही समझा/);
 });

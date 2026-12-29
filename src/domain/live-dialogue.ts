@@ -56,7 +56,6 @@ export class LiveDialogue {
     return this.readBack;
   }
   private lastPrompt = "";
-  private stalled = false;
 
   private preferred?:LiveLanguage;
   private current:LiveLanguage;
@@ -108,12 +107,9 @@ export class LiveDialogue {
         "hi-IN":"वह बात समझ नहीं आई। बस जो जोड़ना या बदलना है, वो बोलिए।",
         "mr-IN":"तो तपशील समजला नाही. फक्त काय जोडायचं किंवा बदलायचं ते सांगा.",
       }[this.current as Language]);
-      const speech=this.stalled ? "" : help;
-      this.stalled=true;
-      return {text:help,speech,retry:true,hint:next.hint};
+      return {text:help,speech:help,retry:true,hint:next.hint};
     }
     this.lastPrompt=key;
-    this.stalled=false;
     if (this.plan && !this.plan.missingFields.length && !next.retry &&
         next.text.endsWith(livePrompt(this.plan,this.current).text)) this.readBack=this.plan;
     return next;

@@ -53,10 +53,25 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         task = asyncio.create_task(self.turn())
         await asyncio.sleep(0)
         self.assistant.state_changed(SimpleNamespace(new_state="speaking"))
+        self.assistant.transcribed(SimpleNamespace(is_final=True, language="en-IN", transcript="Actually Delhi"))
+        self.assistant.state_changed(SimpleNamespace(new_state="listening"))
         pending.set()
         await task
-        self.voice.interrupt.assert_called_once()
+        self.voice.interrupt.assert_not_called()
         self.voice.say.assert_not_called()
+
+    async def test_noise_during_planning_keeps_reply(self):
+        async def noise(**kwargs):
+            self.assistant.state_changed(SimpleNamespace(new_state="speaking"))
+            self.assistant.transcribed(SimpleNamespace(is_final=True, language="en-IN", transcript=""))
+            asyncio.get_running_loop().call_soon(
+                self.assistant.state_changed, SimpleNamespace(new_state="listening"))
+            return "Which city?"
+
+        self.remote.perform_rpc.side_effect = noise
+        await self.turn()
+        self.voice.interrupt.assert_not_called()
+        self.voice.say.assert_called_once_with("Which city?", allow_interruptions=True, add_to_chat_ctx=False)
 
     async def test_reply_and_review(self):
         self.remote.perform_rpc.side_effect = ["Is that right?", ""]
@@ -73,7 +88,7 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_detected_language_and_spoken_reply(self):
         self.assistant.adaptive = True
-        self.assistant.transcribed(SimpleNamespace(is_final=True, language="or-IN"))
+        self.assistant.transcribed(SimpleNamespace(is_final=True, language="or-IN", transcript="Pune"))
         self.remote.perform_rpc.return_value = json.dumps({"language":"od-IN","speech":"କେଉଁ ସହରରେ?"})
         await self.turn()
         request = self.remote.perform_rpc.call_args.kwargs

@@ -29,6 +29,11 @@ test("hands-free room denies guests, then reaches review without triggering a ca
   await expect(portrait).toHaveAttribute("data-state","speaking");
   await expect(page.getByText("Tofu is speaking")).toBeVisible();
   await page.screenshot({path:test.info().outputPath("talk.png")});
+  await page.evaluate(()=>Reflect.get(window,"pauseMockSpeaker")());
+  const speaker=page.getByRole("button",{name:"Enable speaker"});
+  await speaker.click();
+  await expect(speaker).toHaveCount(0);
+  await expect(portrait).toHaveAttribute("data-state","speaking");
   await page.evaluate(() => Reflect.get(window,"interruptMock")());
   await expect(portrait).toHaveAttribute("data-state","listening");
   const response = await page.evaluate(()=>Reflect.get(window,"adaptiveTurn")({

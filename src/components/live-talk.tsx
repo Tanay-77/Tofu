@@ -92,6 +92,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
       let connected = false;
       signal.addEventListener("abort",()=>{
         clearInterval(monitor);
+        audio.onpause = null;
         audio.pause();
         audio.srcObject = null;
         room.removeAllListeners();
@@ -194,10 +195,16 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
             .catch(()=>{if (!signal.aborted) setUnlock(()=>resume);});
           if (!audio.paused) ready();
         }
+        // The browser can pause remote playback after the initial play
+        // succeeds. Offer the same user gesture to restore it mid-session.
+        audio.onpause=()=>{
+          if (!signal.aborted && audio.paused) setUnlock(()=>resume);
+        };
         resume();
       });
       room.on(sdk.RoomEvent.TrackUnsubscribed,(track,_,participant)=>{
         if (!participant.isAgent || track.kind!==sdk.Track.Kind.Audio) return;
+        audio.onpause=null;
         clearInterval(monitor);
         setOutput(0);
       });
