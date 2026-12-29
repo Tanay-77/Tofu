@@ -232,7 +232,7 @@ export function LiveTalk({language,businessLanguage,external,onReview,saveDraft}
 
   return <div>
     <Button className="talk-button" onClick={begin} aria-describedby="live-note"><AudioLines size={26}/> Talk to Tofu</Button>
-    <p className="note" id="live-note">{process.env.NODE_ENV==="development" ? "Mock room" : "LiveKit + Sarvam"} · Mic stays on until you end{!external && " · Demo planning"}</p>
+    <p className="note" id="live-note">{process.env.NODE_ENV==="development" ? "Mock room" : ""} · Mic stays on until you end{!external && " · Demo planning"}</p>
     {error && <p role="alert">{error}</p>}
     {status && <Dialog title="Talk to Tofu" onClose={end}>
       <div className="voice-session">
