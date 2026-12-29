@@ -109,6 +109,16 @@ function directAnswer(text:string,field:string|undefined,change:Extraction) {
       (!change.facts || change.facts.category==="product" && !change.facts.model)) return value;
 }
 
+// Recipient selection belongs to discovery and review. Never ask the user to
+// supply a candidate when the business category is already known.
+function asksForBusiness(line:string) {
+  const venue="(?:gyms?|जिम|जिम्स|व्यायामशाळा|gymnasium|business|provider|venue|shop|store|branch|clinic|salon|hotel|dentist|दुकान|शाखा|क्लिनिक|होटल|डेंटिस्ट)";
+  const which="(?:which|what|kis|kaun sa|kaun se|kons[ae]|किस|कौन सा|कौन से|किसी खास|कोणत्या|कोणते|कोणती)";
+  return new RegExp(which+"\\s+(?:(?:particular|specific|खास|विशेष)\\s+)?"+venue+"(?=\\s|[?？.,]|मध्ये|ची|चे|चा|$)","iu").test(line)
+    || new RegExp(venue+"\\s+(?:name|का नाम|चे नाव|ka naam)","iu").test(line)
+    || /\b(?:name of (?:the |a )?|any (?:specific|particular) )(?:gym|business|shop|store|clinic|provider|venue)\b/iu.test(line);
+}
+
 function alreadyAnswered(question:string,updated:Enquiry) {
   if (updated.area && /\b(?:which|what) (?:city|area|location)|किस (?:शहर|इलाके)|कोणत्या (?:शहर|भाग)|kaun (?:se|sa) (?:shahar|shehar|city)/iu.test(question)) return true;
   if (updated.subject && /which service or place|किस (?:चीज़|सेवा) या|कशाबद्दल चौकशी/iu.test(question)) return true;
@@ -120,6 +130,7 @@ function alreadyAnswered(question:string,updated:Enquiry) {
 function needsReadback(reply:SpokenReply|FollowUp,history:VoiceHistory) {
   if ("speech" in reply && history.length) return true;
   const line="speech" in reply ? reply.speech : reply.question;
+  if (asksForBusiness(line)) return true;
   return /(?:सही समझ|सही है|ठीक है|आगे बढ़|कर दूँ|करूं|हो जाए|हो गयी|हो गई|मिल जाए|बरोबर|पुढे जाऊ|sahi hai|theek hai|ho jayeg|\b(?:shall I|should I|is that|is this|do you want me to|correct|proceed|confirmed|will be delivered|booked)\b)/iu.test(line)
     || ("speech" in reply && /[?？\d]|delivery|डिलीवरी|डिलिव्हरी/iu.test(line));
 }
@@ -194,6 +205,14 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   if (direct && field==="subject") change.subject=direct;
   if (direct && field==="model") change.facts={category:"product",model:direct};
   if (direct && field==="duration") change.facts={category:"court",duration:direct};
+  // Keep a literal gym search in the gym directory even if the provider
+  // returned a bare subject without category facts.
+  if (!change.subject && !old?.subject && change.facts?.category==="gym") {
+    change.subject=evidence.map(text=>text.match(/(?<![\p{L}\p{M}])(?:gyms?|जिम)(?![\p{L}\p{M}])/iu)?.[0]).find(Boolean) ?? null;
+  }
+  if (change.subject && /^(?:gyms?|जिम|व्यायामशाळा)$/iu.test(change.subject) &&
+      (!change.facts || change.facts.category==="general" && (!change.facts.service || change.facts.service===change.subject)))
+    change.facts={category:"gym",membership:null};
   const kept = (old?.mandatory ?? []).filter(s => !change.removeMandatory.includes(s) &&
     (!replacePrice || !/^(under|over|above|below|at most|at least)/i.test(s)));
   const preferred = (old?.preferences ?? []).filter(s=>!change.removePreferences.includes(s));
@@ -215,6 +234,7 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   // Ask required questions first. The next turn can reassess any additional
   // ambiguity after that answer, without speaking two questions at once.
   if (updated.missingFields.length || !change.clarification) return updated;
+  if (asksForBusiness(change.clarification)) return updated;
   if (spoken && alreadyAnswered(change.clarification,updated)) return updated;
   if (spoken && old?.clarification && change.clarification===old.clarification &&
       (change.mandatory.some(value=>!old.mandatory.includes(value)) ||

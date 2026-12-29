@@ -1,5 +1,5 @@
-import { scenarios } from "@/demo/scenarios";
-import { listings } from "@/domain/discovery";
+import { scenarios } from "./scenarios.ts";
+import { listings } from "../domain/discovery.ts";
 
 const names = {
   product: scenarios[0].recipients.map(r => r.name),
@@ -11,10 +11,11 @@ const names = {
 const areas = ["Jalgaon", "Pune", "Mumbai", "Delhi", "Koramangala", "Bengaluru"];
 
 export const demo = listings("demo", ({ area, category }) => {
-  const index = areas.findIndex(a => a.toLowerCase() === area.toLowerCase());
+  const query=/^(?:जलगांव|जलगाँव|जलगाव|जळगाव)$/u.test(area) ? "Jalgaon" : area;
+  const index = areas.findIndex(a => a.toLowerCase() === query.toLowerCase());
   if (index < 0) return [];
   return names[category].map((name, i) => ({
-    id: "demo-" + category + "-" + index + "-" + i, category, area: areas[index],
+    id: "demo-" + category + "-" + index + "-" + i, category, area,
     name: index === 0 ? name : name + " · " + areas[index],
     language: ["Marathi", "Hindi", "English"][i], updatedAt: "2026-12-26T00:00:00Z",
   }));

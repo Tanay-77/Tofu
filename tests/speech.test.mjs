@@ -9,6 +9,7 @@ import { sarvam } from "../src/server/providers/sarvam.ts";
 import { PlanningUnavailable } from "../src/domain/planning-error.ts";
 import { fixture } from "../src/domain/fixture-planner.ts";
 import { directory } from "../src/domain/discovery.ts";
+import { demo } from "../src/demo/discovery.ts";
 import { ReviewService } from "../src/domain/review-service.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -164,6 +165,30 @@ test("invalid readback and failed correction never enable review",async()=>{
   assert.equal((await dialogue.reply("Actually Mumbai")).retry,true);
   assert.equal(dialogue.takeReview(),undefined);
   assert.equal((await dialogue.reply("हाँ")).review,undefined);
+});
+test("gym discovery needs a city, never a gym name, even if the provider asks for one",async()=>{
+  for (const question of ["किस जिम में?","Kis gym mein?","Which gym?","कोणत्या जिममध्ये?"]) {
+    const {dialogue}=liveConversation([
+      {question},completeRequest({subject:"gym"}),
+      turn({area:"जलगांव",clarification:"किस जिम में?"}),
+    ]);
+    assert.equal((await dialogue.reply("मुझे gym join करना है।")).speech,"किस शहर या इलाके में?");
+    const answer=await dialogue.reply("जलगांव");
+    assert.match(answer.speech,/जलगांव.*gym.*फीस.*समय.*सही समझा/);
+    const {review}=await dialogue.reply("हाँ");
+    assert.equal(review.facts.category,"gym");
+    const results=demo.find({area:review.area,category:review.facts.category},0);
+    assert.ok(results.length>1);
+    assert.ok(results.every(row=>row.card.eligibility==="simulation only"));
+    assert.deepEqual(results.map(row=>row.card.id),demo.find({area:"Jalgaon",category:"gym"},0).map(row=>row.card.id));
+  }
+});
+test("a gym request with an area goes straight to readback, without selecting a venue",async()=>{
+  const {dialogue}=liveConversation([{question:"किस जिम में?"},
+    completeRequest({area:"Jalgaon",facts:{category:"gym",membership:null}})]);
+  const answer=await dialogue.reply("Jalgaon में जिम ढूँढो");
+  assert.match(answer.speech,/Jalgaon.*जिम.*सही समझा/);
+  assert.equal(dialogue.canReview,true);
 });
 test("voice keeps the Hindi request until a city is supplied, reads back once and accepts corrections",async()=>{
   const original="मुझे gym join करना है।";

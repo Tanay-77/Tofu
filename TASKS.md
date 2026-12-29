@@ -37,6 +37,7 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 ## 4 · Discovery and contact review
 
 - [x] Add fictional discovery, a private participating directory, masked contact cards and lead-only search contracts.
+- [x] Verify category and area are enough for gym discovery. Test unwanted venue questions and matching Jalgaon demo results in Latin and Devanagari scripts.
 - [x] Review selected contacts, area, questions, permitted disclosures and limits. Separate public simulation from pilot-only test approval.
 - [x] Bind short-lived approvals to server-owned reviews and revalidate before a single no-dial rehearsal.
 - [x] Test duplicate, missing and ineligible recipients, expiry, forged and replayed requests, changed selections, consent withdrawal and browser journeys.
