@@ -118,10 +118,39 @@ function liveConversation(outputs) {
     previous?{type:"answer",previous,text,spokenLanguage}:{...spokenStart(text),spokenLanguage,history},provider));
   return {dialogue,requests};
 }
+test("Hindi printer conversation keeps the brand, model and city across turns and recovers from early readiness",async()=>{
+  const first="मुझे एक Epson का printer लेना है।";
+  const model="मुझे L series चाहिए, L5321.";
+  const {dialogue,requests}=liveConversation([
+    {essential:true,question:"कौन सा मॉडल चाहिए?"},
+    {ready:true},completeRequest({subject:"printer",facts:{category:"product",model:"Epson L5321"}}),
+    {ready:true},completeRequest({subject:"printer",area:"जलगांव",facts:{category:"product",model:"Epson L5321"}}),
+  ]);
+  assert.match((await dialogue.reply(first)).speech,/मॉडल/);
+  assert.equal(requests.length,1);
+  assert.match((await dialogue.reply(model)).speech,/किस शहर/);
+  assert.equal(dialogue.canReview,false);
+  const result=await dialogue.reply("जलगांव");
+  assert.deepEqual(requests.at(-1).history.map(pair=>pair.user),[first,model]);
+  assert.match(result.speech,/जलगांव.*Epson L5321.*सही समझा/);
+  assert.equal((await dialogue.reply("हाँ")).review.originalRequest,first);
+  assert.equal(requests.length,5);
+});
+test("split product evidence rejects substituted brands and partial codes",async()=>{
+  for (const model of ["Epson L532","Canon L5321"]) {
+    const {dialogue}=liveConversation([
+      {essential:true,question:"Which model?"},
+      {ready:true},completeRequest({subject:"printer",area:"Pune",facts:{category:"product",model}}),
+    ]);
+    await dialogue.reply("Epson printer in Pune");
+    assert.equal((await dialogue.reply("L5321")).retry,true);
+    assert.equal(dialogue.canReview,false);
+  }
+});
 test("an exact model and city are enough, including when an unnecessary purpose question is proposed",async()=>{
   const {dialogue,requests}=liveConversation([
-    {need:"model",question:"कौन सा मॉडल चाहिए?"},
-    {need:"quote",question:"जलगांव में L5321 किस काम के लिए चाहिए?"},
+    {essential:true,question:"कौन सा मॉडल चाहिए?"},
+    {essential:false,question:"जलगांव में L5321 किस काम के लिए चाहिए?"},
     completeRequest({subject:"printer",area:"जलगांव",intent:"price",facts:{category:"product",model:"L5321"}}),
   ]);
   assert.match((await dialogue.reply("जलगांव में printer का भाव पता करो")).speech,/मॉडल/);
@@ -132,12 +161,12 @@ test("an exact model and city are enough, including when an unnecessary purpose 
   assert.equal((await dialogue.reply("हाँ")).review.intent,"price");
 });
 test("optional details and scheduling suggestions cannot block an ordinary enquiry",async()=>{
-  for (const [subject,need,question] of [
-    ["tailor","optional","What style do you prefer?"],
-    ["dentist","slot","What time would you like?"],
-    ["gym","optional","आपका बजट क्या है?"],
+  for (const [subject,question] of [
+    ["tailor","What style do you prefer?"],
+    ["dentist","What time would you like?"],
+    ["gym","आपका बजट क्या है?"],
   ]) {
-    const {dialogue}=liveConversation([{need,question},completeRequest({subject,area:"Pune"})]);
+    const {dialogue}=liveConversation([{essential:false,question},completeRequest({subject,area:"Pune"})]);
     const response=await dialogue.reply("Pune में "+subject+" ढूँढो");
     assert.match(response.speech,/सही समझा/);
     assert.equal(dialogue.canReview,true);
@@ -156,7 +185,7 @@ test("a generated delivery promise or premature confirmation is replaced by a va
   const request="जलगांव में Ipson L532 printer की डिलीवरी कल सुबह 10 बजे तक चाहिए";
   for(const badReply of [
     {speech:"ठीक है, जलगांव में Ipson L532 की डिलीवरी कल सुबह 10:00 बजे तक हो जाएगी।"},
-    {need:"optional",question:"क्या मैंने सही समझा?"},
+    {essential:false,question:"क्या मैंने सही समझा?"},
   ]) {
     const {dialogue,requests}=liveConversation([badReply,completeRequest({
       subject:"printer",area:"जलगांव",facts:{category:"product",model:"Ipson L532"},
@@ -175,7 +204,7 @@ test("a generated delivery promise or premature confirmation is replaced by a va
 });
 test("yes before a validated readback can only collect facts, never open review",async()=>{
   const {dialogue,requests}=liveConversation([
-    {need:"subject",question:"किस तरह की सेवा चाहिए?"},completeRequest({subject:"dentist",area:"Pune"}),
+    {essential:true,question:"किस तरह की सेवा चाहिए?"},completeRequest({subject:"dentist",area:"Pune"}),
   ]);
   await dialogue.reply("Pune में dentist");
   assert.equal(dialogue.takeReview(),undefined);
@@ -188,8 +217,8 @@ test("yes before a validated readback can only collect facts, never open review"
 });
 test("invalid readback and failed correction never enable review",async()=>{
   const {dialogue}=liveConversation([
-    {need:"area",question:"किस शहर में?"},{speech:"Delivery confirmed."},
-    completeRequest({area:"Pune",subject:"printer"}),{allowedActions:["call"]},
+    {essential:true,question:"किस शहर में?"},{speech:"Delivery confirmed."},
+    {ready:true},completeRequest({area:"Pune",subject:"printer"}),{allowedActions:["call"]},
   ]);
   await dialogue.reply("printer");
   assert.equal((await dialogue.reply("हाँ")).retry,true);
@@ -203,8 +232,8 @@ test("invalid readback and failed correction never enable review",async()=>{
 test("gym discovery needs a city, never a gym name, even if the provider asks for one",async()=>{
   for (const question of ["किस जिम में?","Kis gym mein?","Which gym?","कोणत्या जिममध्ये?"]) {
     const {dialogue}=liveConversation([
-      {need:"subject",question},completeRequest({subject:"gym"}),
-      turn({area:"जलगांव",clarification:"किस जिम में?"}),
+      {essential:false,question},completeRequest({subject:"gym"}),
+      {ready:true},completeRequest({subject:"gym",area:"जलगांव"}),
     ]);
     assert.equal((await dialogue.reply("मुझे gym join करना है।")).speech,"किस शहर या इलाके में?");
     const answer=await dialogue.reply("जलगांव");
@@ -218,7 +247,7 @@ test("gym discovery needs a city, never a gym name, even if the provider asks fo
   }
 });
 test("a gym request with an area goes straight to readback, without selecting a venue",async()=>{
-  const {dialogue}=liveConversation([{need:"subject",question:"किस जिम में?"},
+  const {dialogue}=liveConversation([{essential:false,question:"किस जिम में?"},
     completeRequest({area:"Jalgaon",facts:{category:"gym",membership:null}})]);
   const answer=await dialogue.reply("Jalgaon में जिम ढूँढो");
   assert.match(answer.speech,/Jalgaon.*जिम.*सही समझा/);
@@ -228,7 +257,7 @@ test("voice keeps the Hindi request until a city is supplied, reads back once an
   const original="मुझे gym join करना है।";
   const question="किस शहर में?";
   const {dialogue,requests}=liveConversation([
-    {need:"area",question},completeRequest({subject:"gym",facts:{category:"gym",membership:null},area:"Jalgaon"}),
+    {essential:true,question},{ready:true},completeRequest({subject:"gym",facts:{category:"gym",membership:null},area:"Jalgaon"}),
     turn({area:"Pune"}),
   ]);
   assert.equal((await dialogue.reply(original)).speech,question);
@@ -236,17 +265,18 @@ test("voice keeps the Hindi request until a city is supplied, reads back once an
   assert.deepEqual(requests[0],{schema:"conversation",language:"hi-IN",history:[],text:original});
   assert.deepEqual(requests[1].history,[{user:original,question}]);
   assert.match((await dialogue.reply("Actually Pune")).speech,/Pune.*gym/);
-  assert.equal(requests[2].history,undefined);
+  assert.equal(requests[2].schema,"readback");
+  assert.equal(requests[3].history,undefined);
   const {review}=await dialogue.reply("हाँ");
   assert.equal(review.area,"Pune");
   assert.equal(review.originalRequest,original);
   assert.deepEqual(review.allowedActions,["enquiry"]);
-  assert.equal(requests.length,3);
+  assert.equal(requests.length,4);
 });
 test("voice keeps a city first, omits small talk and supports a custom enquiry",async()=>{
   const {dialogue,requests}=liveConversation([
-    {speech:"ज़रूर।"},{need:"subject",question:"क्या चाहिए?"},{need:"quote",question:"कितना बड़ा?"},
-    completeRequest({subject:"custom banner",area:"Mumbai",mandatory:["3 ft"]}),
+    {speech:"ज़रूर।"},{essential:true,question:"क्या चाहिए?"},{essential:true,question:"कितना बड़ा?"},
+    {ready:true},completeRequest({subject:"custom banner",area:"Mumbai",mandatory:["3 ft"]}),
   ]);
   await dialogue.reply("एक मिनट");
   await dialogue.reply("Mumbai");
@@ -256,12 +286,18 @@ test("voice keeps a city first, omits small talk and supports a custom enquiry",
   assert.deepEqual(requests[3].history.map(pair=>pair.user),["Mumbai","custom banner"]);
   assert.equal((await dialogue.reply("हाँ")).review.originalRequest,"Mumbai");
 });
-test("voice rejects missing subjects, multiple questions, injected actions and information from Tofu alone",async()=>{
+test("voice rejects unrequested extractions, multiple questions and injected actions",async()=>{
   const input={...spokenStart("gym"),spokenLanguage:"hi-IN",history:[{user:"prices",question:"In Delhi?"}]};
   for (const output of [completeRequest({subject:"gym",area:"Delhi"}),completeRequest({area:"gym"}),
-    {need:"area",question:"Where? When?"},{need:"area",question:"What is your OTP?"},{need:"area",question:"Which city?",call:true}]) {
+    {essential:true,question:"Where? When?"},{essential:true,question:"What is your OTP?"},{essential:true,question:"Which city?",call:true}]) {
     await assert.rejects(resolveTurn(input,mockChat(()=>output)));
   }
+});
+test("only user answers can supply details during the extraction pass",async()=>{
+  const {dialogue}=liveConversation([{essential:true,question:"In Delhi?"},{ready:true},completeRequest({subject:"gym",area:"Delhi"})]);
+  await dialogue.reply("gym");
+  assert.equal((await dialogue.reply("Pune")).retry,true);
+  assert.equal(dialogue.canReview,false);
 });
 test("room ignores its own speech and duplicate finals while accepting interruptions",()=>{
   const turns=new TurnFilter();
@@ -360,7 +396,7 @@ test("a city given first survives membership, service and city correction withou
   const adapter=sarvam("offline",async(_,options)=>{
     const body=JSON.parse(options.body);
     inputs.push(JSON.parse(body.messages[1].content));
-    assert.ok(body.response_format.json_schema.schema.properties.turn.properties.area);
+    assert.ok(body.response_format.json_schema.schema.properties.turn.anyOf.some(branch=>branch.properties.area));
     return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify({turn:answers.shift()})}}]});
   });
   const d=new LiveDialogue("hi-IN",(text,previous,spokenLanguage)=>resolveTurn(

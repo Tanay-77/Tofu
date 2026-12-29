@@ -48,6 +48,8 @@ Deploy the website and run `lk agent deploy` from the agent directory. Keep the 
 
 ### Check the opening conversation
 
+Say “मुझे एक Epson का printer लेना है।” Answer the next question with the missing detail. Try giving “L5321” and “जलगांव” in separate turns, then check that all three details survive the readback. The conversational model decides whether a follow-up is necessary. When ready, a separate extraction request uses the same conversation and shares the 20-second deadline. Only a validated plan can open review. Say “हाँ” after the readback and stop at review.
+
 Try “Check the price of an Epson L5321 in Jalgaon.” Expect a readback without a question about intended use or budget. Compare “Find badminton courts in Pune” with “Check a badminton court in Pune tomorrow at seven.” Only the specific slot needs time clarification and duration. For a custom quote, Tofu may ask for a necessary measurement or quantity.
 
 Only the application's readback of a validated plan enables **Review enquiry**. Say “हाँ” or tap the button while it is visible. Both paths close the room and open review without dialing. A yes given earlier helps complete the enquiry and cannot approve it. If the model starts confirming an enquiry during collection, the server can request facts only within the same 20-second deadline. Delivery times and availability are requests to check with a business.

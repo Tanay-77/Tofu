@@ -2,6 +2,7 @@ import { briefSchema, commandSchema, conversationSchema, enquirySchema, extracti
   collectionSchema, type FollowUp, type VoiceHistory, spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
 import { productPhrasing } from "./product-mentions.ts";
 import { voiceReply } from "./voice-turn.ts";
+import { livePrompt } from "./live-languages.ts";
 
 export type PlanningContext = {
   spokenLanguage?:string;
@@ -82,6 +83,16 @@ function mentioned(text: string, value: string, model = false) {
   });
 }
 
+// A user can give the brand with the item, then answer with a model code.
+// Match both spans exactly in order, without trusting the assistant's text.
+function productAcrossTurns(evidence:string[],subject:string|null,model:string) {
+  const parts=model.match(/^(.+) (\S*\d\S*)$/u);
+  if (!subject || !parts) return false;
+  const [,brand,code]=parts;
+  return evidence.some((text,i)=>mentioned(text,brand+" "+subject,true) &&
+    evidence.slice(i+1).some(answer=>mentioned(answer,code,true)));
+}
+
 export async function plan(input: unknown, adapter: Planner, now = new Date()): Promise<Enquiry> {
   const result=await resolveTurn(input,adapter,now);
   return enquirySchema.parse(result);
@@ -109,35 +120,25 @@ function directAnswer(text:string,field:string|undefined,change:Extraction) {
       (!change.facts || change.facts.category==="product" && !change.facts.model)) return value;
 }
 
-// Recipient selection belongs to discovery and review. Never ask the user to
-// supply a candidate when the business category is already known.
-function asksForBusiness(line:string) {
-  const venue="(?:gyms?|जिम|जिम्स|व्यायामशाळा|gymnasium|business|provider|venue|shop|store|branch|clinic|salon|hotel|dentist|दुकान|शाखा|क्लिनिक|होटल|डेंटिस्ट)";
-  const which="(?:which|what|kis|kaun sa|kaun se|kons[ae]|किस|कौन सा|कौन से|किसी खास|कोणत्या|कोणते|कोणती)";
-  return new RegExp(which+"\\s+(?:(?:particular|specific|खास|विशेष)\\s+)?"+venue+"(?=\\s|[?？.,]|मध्ये|ची|चे|चा|$)","iu").test(line)
-    || new RegExp(venue+"\\s+(?:name|का नाम|चे नाव|ka naam)","iu").test(line)
-    || /\b(?:name of (?:the |a )?|any (?:specific|particular) )(?:gym|business|shop|store|clinic|provider|venue)\b/iu.test(line);
+// The model owns the conversation. A generated promise or confirmation
+// must never substitute for the application's verified readback.
+function claimsOutcome(line:string) {
+  return /(?:सही समझ|कर दूँ|हो जाए|हो गयी|हो गई|मिल जाए|होईल|ho jayeg|\b(?:shall I|should I|is that correct|confirmed|will be delivered|booked)\b)/iu.test(line);
 }
 
-function optionalQuestion(question:string) {
-  return /\b(?:why|what for|what purpose|intended use|use .{1,35} for|purpose of|kis (?:kaam|kam|liye)|kyu[n]?)\b|किस (?:काम|लिए|उद्देश्य)|क्यों|कशासाठी|कशाकरिता/iu.test(question)
-    || /\b(?:your budget|your preferences?|preferred time|how soon|budget kya)\b|आपका बजट|तुमचे बजेट/iu.test(question);
-}
-
-function alreadyAnswered(question:string,updated:Enquiry) {
-  if (updated.area && /\b(?:which|what) (?:city|area|location)|किस (?:शहर|इलाके)|कोणत्या (?:शहर|भाग)|kaun (?:se|sa) (?:shahar|shehar|city)/iu.test(question)) return true;
-  if (updated.subject && /which service or place|किस (?:चीज़|सेवा) या|कशाबद्दल चौकशी/iu.test(question)) return true;
-  return updated.facts.category==="product" && !!updated.facts.model && /which (?:product )?model|कौन सा मॉडल|कोणतं मॉडेल/iu.test(question);
-}
-
-// The model can ask for a missing fact. Only the application can read back
-// an enquiry for confirmation. Never treat a chat message as a call result.
-function needsReadback(reply:SpokenReply|FollowUp,history:VoiceHistory) {
-  if ("speech" in reply && history.length) return true;
-  const line="speech" in reply ? reply.speech : reply.question;
-  if (asksForBusiness(line) || optionalQuestion(line)) return true;
-  return /(?:सही समझ|सही है|ठीक है|आगे बढ़|कर दूँ|करूं|हो जाए|हो गयी|हो गई|मिल जाए|बरोबर|पुढे जाऊ|sahi hai|theek hai|ho jayeg|\b(?:shall I|should I|is that|is this|do you want me to|correct|proceed|confirmed|will be delivered|booked)\b)/iu.test(line)
-    || ("speech" in reply && /[?？\d]|delivery|डिलीवरी|डिलिव्हरी/iu.test(line));
+async function collectRequest(adapter:Planner,text:string,context:PlanningContext) {
+  const deadline=AbortSignal.timeout(20000);
+  if (!context.readback) {
+    const answer=await adapter.extract(text,undefined,context,deadline);
+    const turn=collectionSchema.parse({turn:answer}).turn;
+    if ("question" in turn && turn.essential && !claimsOutcome(turn.question) &&
+        !context.history?.some(pair=>pair.question===turn.question)) return {question:turn.question};
+    if ("speech" in turn && !claimsOutcome(turn.speech)) return turn;
+  }
+  // A fresh extraction sees only the actual exchange, never a proposed
+  // answer that was withheld. Unknown details remain nullable for review.
+  const facts=await adapter.extract(text,undefined,{...context,readback:true},deadline);
+  return extractionSchema.parse(facts);
 }
 
 export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()):Promise<Enquiry|SpokenReply|FollowUp> {
@@ -155,31 +156,20 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
     const {subject,facts,intent,date,timeWindow,mandatory,preferences,clarification}=old;
     context.previous={subject,facts,intent,date,timeWindow,mandatory,preferences,clarification,areaKnown:!!old.area};
   }
-  const deadline=context.history ? AbortSignal.timeout(20000) : undefined;
-  let result = await adapter.extract(cmd.text,field,context,deadline);
   const evidence=[...(context.history ?? []).map(pair=>pair.user),cmd.text];
+  let result:unknown;
   if (context.history) {
-    if (!context.readback) {
-      const collected=collectionSchema.parse({turn:result}).turn;
-      if ("question" in collected || "speech" in collected) {
-        if (!needsReadback(collected,context.history)) {
-          if ("speech" in collected) return collected;
-          // Let the validated plan determine whether scheduling or a budget
-          // conflict really needs a question. Do not speak optional prompts.
-          if (!["optional","slot","conflict"].includes(collected.need))
-            return {question:collected.question};
-        }
-        // Discard the generated wording. Extract from the user's turns only.
-        result=await adapter.extract(cmd.text,field,{...context,readback:true},deadline);
-      }
-    }
-    result={...extractionSchema.parse(result),clarification:null,removeMandatory:[],removePreferences:[]};
+    const collected=await collectRequest(adapter,cmd.text,context);
+    if ("question" in collected || "speech" in collected) return collected;
+    result={...collected,clarification:null,removeMandatory:[],removePreferences:[]};
+  } else {
+    result=await adapter.extract(cmd.text,field,context);
   }
   const supportedSpan=(value:string,model=false)=>evidence.some(text=>mentioned(text,value,model));
   const literal=(value:string)=>evidence.some(text=>text.includes(value));
   if (cmd.spokenLanguage && adapter.provider==="sarvam" && result && typeof result==="object" && "speech" in result) {
     const reply=spokenReplySchema.parse(result);
-    if (old && needsReadback(reply,[])) throw new Error("Expected a plan update");
+    if (claimsOutcome(reply.speech)) throw new Error("Expected a plan update");
     return reply;
   }
   const change = adapter.provider==="fixture" ?
@@ -191,8 +181,8 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
     if (key === "category" || !value) continue;
     if (old && old.facts.category===change.facts?.category &&
         Object.entries(old.facts).some(([name,entry])=>name===key && entry===value)) continue;
-    const supported = key === "model" || key === "service"
-      ? supportedSpan(value,key === "model") : literal(value);
+    const supported = key==="model" ? supportedSpan(value,true) || productAcrossTurns(evidence,change.subject,value)
+      : key==="service" ? supportedSpan(value) : literal(value);
     if (!supported) throw new Error("Missing fact evidence");
   }
   if (change.area && change.area!==old?.area && !literal(change.area))
@@ -242,11 +232,17 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
     preferences: [...new Set([...preferred, ...change.preferences])],
     maximumContacts: change.maximumContacts ?? old?.maximumContacts ?? 3, allowedActions: ["enquiry"],
   }, adapter.provider);
+  // An early "ready" is recoverable: keep the actual conversation until
+  // validation succeeds. Partial extractions never replace the user's words.
+  if (context.history && cmd.spokenLanguage && updated.missingFields.length)
+    return {question:livePrompt(updated,cmd.spokenLanguage).speech};
   // Ask required questions first. The next turn can reassess any additional
   // ambiguity after that answer, without speaking two questions at once.
   if (updated.missingFields.length || !change.clarification) return updated;
-  if (asksForBusiness(change.clarification) || optionalQuestion(change.clarification)) return updated;
-  if (spoken && alreadyAnswered(change.clarification,updated)) return updated;
+  // Completing the requested field should advance to review. Only a new
+  // question about an unresolved detail can extend the conversation.
+  if (spoken && ((field && field!=="detail") || claimsOutcome(change.clarification) ||
+      (updated.area && /^(?:which city|which area|किस शहर|किस इलाके)\b/iu.test(change.clarification)))) return updated;
   if (spoken && old?.clarification && change.clarification===old.clarification &&
       (change.mandatory.some(value=>!old.mandatory.includes(value)) ||
        change.preferences.some(value=>!old.preferences.includes(value)))) return updated;

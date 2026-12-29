@@ -24,6 +24,7 @@ Work one stage at a time. Wait for the user to request the next stage before pro
 
 - [x] Use one contextual Sarvam planner across business categories. Verify custom clarification, partial answers, corrections and enquiry-only review with offline model responses.
 - [x] Check that follow-ups serve the enquiry. Skip purpose and preference questions, preserve essential quote details and distinguish court searches from specific slots.
+- [x] Separate live conversation from plan extraction. Test partial requests and exact multi-turn product evidence offline. [Verify the deployment](LIVEKIT.md#check-the-opening-conversation).
 
 - [x] Validate enquiry-only plans and corrections with Zod, default to deterministic fixtures and document optional server-side Sarvam chat.
 - [x] Review local dates, clarify missing details one at a time and allow manual editing after invalid output.

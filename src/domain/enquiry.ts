@@ -95,10 +95,10 @@ export type SpokenReply = z.infer<typeof spokenReplySchema>;
 export const voiceResultSchema = z.strictObject({turn:z.union([spokenReplySchema,conversationSchema])});
 export const followUpSchema=z.strictObject({question});
 export type FollowUp=z.infer<typeof followUpSchema>;
-// The model classifies the missing fact. Only the question goes to the mic.
-const proposedQuestion=followUpSchema.extend({
-  need:z.enum(["subject","area","model","slot","conflict","quote","optional"]),
-});
+// Conversation and extraction are separate contracts. Readiness never
+// constitutes approval and carries no recipient or action data.
 export const collectionSchema=z.strictObject({turn:z.union([
-  proposedQuestion, spokenReplySchema, extractionSchema.extend({subject:line,area:line}),
+  followUpSchema.extend({essential:z.boolean()}),
+  spokenReplySchema,
+  z.strictObject({ready:z.literal(true)}),
 ])});
