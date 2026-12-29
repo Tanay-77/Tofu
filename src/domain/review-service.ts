@@ -60,6 +60,8 @@ function localQuestions(b:Brief, language:"hi-IN"|"mr-IN") {
     "तुम्हाला कोणत्या भाषेत बोलायला आवडेल?", request+" उपलब्ध आहे का?",
   ];
   const category = b.facts.category;
+  if (category==="court" && !b.needsTime)
+    lines.push(hi ? "कोर्ट कितने बजे खुलता और बंद होता है?" : "कोर्ट उघडण्याची आणि बंद होण्याची वेळ काय आहे?");
   if (b.intent==="price" || category==="product" || category==="court")
     lines.push(hi ? item+" की सभी टैक्स और शुल्क मिलाकर कुल कीमत कितनी है?" : item+" साठी कर आणि शुल्क धरून एकूण किती पैसे होतील?");
   if (category==="gym") {
@@ -88,6 +90,7 @@ function questions(b: Brief, bolna: boolean, defaults: string[]) {
   const subject = [b.subject, detail && !b.subject?.includes(detail) && "(" + detail + ")"].filter(Boolean).join(" ");
   const request = [subject, "in " + b.area, b.date && "on " + b.date, time].filter(Boolean).join(" ");
   const prompts = ["Is " + request + " available?"];
+  if (b.facts.category==="court" && !b.needsTime) prompts.push("What are the court's opening hours?");
   if (b.intent === "price" || b.facts.category === "product" || b.facts.category === "court")
     prompts.push("What is the total price for " + subject + " including taxes and fees?");
   if (b.facts.category === "gym" || b.facts.category === "housing") prompts.push(...defaults);

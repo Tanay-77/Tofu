@@ -43,14 +43,14 @@ export function review(brief: Brief, provider: Enquiry["provider"]): Enquiry {
   if (!b.subject) missingFields.push("subject");
   if (b.facts.category === "product" && !b.facts.model) missingFields.push("model");
   if (conflict(b.mandatory)) missingFields.push("conflict");
-  if ((b.needsDate || b.facts.category === "court") && !b.date) missingFields.push("date");
-  if ((b.needsTime || b.facts.category === "court") && !b.timeWindow) missingFields.push("time");
+  if (b.needsDate && !b.date) missingFields.push("date");
+  if (b.needsTime && !b.timeWindow) missingFields.push("time");
   if (!b.area) missingFields.push("area");
-  if (b.facts.category === "court" && !b.facts.duration) missingFields.push("duration");
+  if (b.facts.category === "court" && b.needsTime && !b.facts.duration) missingFields.push("duration");
   if (b.clarification) missingFields.push("detail");
   const questions = {
     product: ["Is the exact model in stock?", "What is the total price including GST?"],
-    court: ["Is the court free for the requested time?", "What is the full court fee?"],
+    court: [b.needsTime ? "Is the court free for the requested time?" : "What are the court's opening hours?", "What is the full court fee?"],
     housing: ["What does the rent include?", "How much is the deposit?"],
     gym: ["When do you open?", "What does membership cost including fees?"],
     general: [b.intent === "price" ? "What is the total cost?" :
@@ -119,6 +119,11 @@ function asksForBusiness(line:string) {
     || /\b(?:name of (?:the |a )?|any (?:specific|particular) )(?:gym|business|shop|store|clinic|provider|venue)\b/iu.test(line);
 }
 
+function optionalQuestion(question:string) {
+  return /\b(?:why|what for|what purpose|intended use|use .{1,35} for|purpose of|kis (?:kaam|kam|liye)|kyu[n]?)\b|किस (?:काम|लिए|उद्देश्य)|क्यों|कशासाठी|कशाकरिता/iu.test(question)
+    || /\b(?:your budget|your preferences?|preferred time|how soon|budget kya)\b|आपका बजट|तुमचे बजेट/iu.test(question);
+}
+
 function alreadyAnswered(question:string,updated:Enquiry) {
   if (updated.area && /\b(?:which|what) (?:city|area|location)|किस (?:शहर|इलाके)|कोणत्या (?:शहर|भाग)|kaun (?:se|sa) (?:shahar|shehar|city)/iu.test(question)) return true;
   if (updated.subject && /which service or place|किस (?:चीज़|सेवा) या|कशाबद्दल चौकशी/iu.test(question)) return true;
@@ -130,7 +135,7 @@ function alreadyAnswered(question:string,updated:Enquiry) {
 function needsReadback(reply:SpokenReply|FollowUp,history:VoiceHistory) {
   if ("speech" in reply && history.length) return true;
   const line="speech" in reply ? reply.speech : reply.question;
-  if (asksForBusiness(line)) return true;
+  if (asksForBusiness(line) || optionalQuestion(line)) return true;
   return /(?:सही समझ|सही है|ठीक है|आगे बढ़|कर दूँ|करूं|हो जाए|हो गयी|हो गई|मिल जाए|बरोबर|पुढे जाऊ|sahi hai|theek hai|ho jayeg|\b(?:shall I|should I|is that|is this|do you want me to|correct|proceed|confirmed|will be delivered|booked)\b)/iu.test(line)
     || ("speech" in reply && /[?？\d]|delivery|डिलीवरी|डिलिव्हरी/iu.test(line));
 }
@@ -157,7 +162,13 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
     if (!context.readback) {
       const collected=collectionSchema.parse({turn:result}).turn;
       if ("question" in collected || "speech" in collected) {
-        if (!needsReadback(collected,context.history)) return collected;
+        if (!needsReadback(collected,context.history)) {
+          if ("speech" in collected) return collected;
+          // Let the validated plan determine whether scheduling or a budget
+          // conflict really needs a question. Do not speak optional prompts.
+          if (!["optional","slot","conflict"].includes(collected.need))
+            return {question:collected.question};
+        }
         // Discard the generated wording. Extract from the user's turns only.
         result=await adapter.extract(cmd.text,field,{...context,readback:true},deadline);
       }
@@ -234,7 +245,7 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   // Ask required questions first. The next turn can reassess any additional
   // ambiguity after that answer, without speaking two questions at once.
   if (updated.missingFields.length || !change.clarification) return updated;
-  if (asksForBusiness(change.clarification)) return updated;
+  if (asksForBusiness(change.clarification) || optionalQuestion(change.clarification)) return updated;
   if (spoken && alreadyAnswered(change.clarification,updated)) return updated;
   if (spoken && old?.clarification && change.clarification===old.clarification &&
       (change.mandatory.some(value=>!old.mandatory.includes(value)) ||

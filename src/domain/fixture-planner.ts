@@ -33,7 +33,8 @@ export function fixture(text: string, field?: string): Extraction {
   const day = !days ? null : days.length > 1 ? "unclear" :
     /^(kal|कल|उद्या)$/.test(days[0]) ? "tomorrow" : days[0] === "आज" ? "today" : days[0];
   const time = parseTime(text, field === "time");
-  const slot = /\bslot|appointment|court|badminton|अपॉइंटमेंट/i.test(text);
+  const slot = /\bslot|appointment|अपॉइंटमेंट/i.test(text) ||
+    (/court|badminton/i.test(text) && !!(day || time || /book|reserve/i.test(text)));
   const locationText = text.replace(/(?:reply|respond|answer) in [\p{L}\p{M}]+/giu, "");
   const area = locationText.match(/\b(?:in|near|around)\s+(?!me\b|the\b|morning|evening)([\p{L}\p{M}.'-]+(?: +(?!(?:at|for|that|under|with|before|after|tomorrow|today|on|from|and|near|please)\b)[\p{L}\p{M}'-]+)*)/iu)?.[1]?.replace(/\.$/,"")
     ?? locationText.match(/\b(Jalgaon|Pune|Mumbai|Delhi|Koramangala|Bengaluru)\s+(?:mein\b|me\b|में(?=\s|[,?.!]|$))/i)?.[1];

@@ -48,6 +48,8 @@ Deploy the website and run `lk agent deploy` from the agent directory. Keep the 
 
 ### Check the opening conversation
 
+Try “Check the price of an Epson L5321 in Jalgaon.” Expect a readback without a question about intended use or budget. Compare “Find badminton courts in Pune” with “Check a badminton court in Pune tomorrow at seven.” Only the specific slot needs time clarification and duration. For a custom quote, Tofu may ask for a necessary measurement or quantity.
+
 Only the application's readback of a validated plan enables **Review enquiry**. Say “हाँ” or tap the button while it is visible. Both paths close the room and open review without dialing. A yes given earlier helps complete the enquiry and cannot approve it. If the model starts confirming an enquiry during collection, the server can request facts only within the same 20-second deadline. Delivery times and availability are requests to check with a business.
 
 Start a fresh session. Say “मुझे gym join करना है।” Expect one question asking where. Answer “Jalgaon” and check that the readback mentions both the gym and Jalgaon. Try a second session with “I need a custom banner in Pune” and supply dimensions if asked. Saying yes should open review. End the test without approving a call.
