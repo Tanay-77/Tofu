@@ -42,11 +42,8 @@ npm run dev
 
 Open [localhost:3000](http://localhost:3000), choose **Explore gyms**, review the questions and select **Run simulation**.
 
-## Setup guides
+## Documentation
 
-- [Two-way voice with LiveKit](LIVEKIT.md)
-- [Microphone input and spoken summaries](SPEECH.md)
-- [Hosted test calls with Vercel, Supabase and Bolna](VERCEL.md)
-- [Private Bolna setup](BOLNA.md) and [Sarvam outbound pilot](PILOT.md)
+[How Tofu works](docs/ARCHITECTURE.md)
 
 Keep API keys on the server. See [.env.example](.env.example) for the available settings.
