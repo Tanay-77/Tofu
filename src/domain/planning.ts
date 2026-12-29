@@ -3,7 +3,7 @@ import { briefSchema, commandSchema, conversationSchema, enquirySchema, extracti
   readbackFactsSchema, collectionSchema, type FollowUp, type VoiceHistory, spokenReplySchema, type SpokenReply, type Brief, type Enquiry, type Extraction } from "./enquiry.ts";
 import { productPhrasing } from "./product-mentions.ts";
 import { phraseKey, voiceReply } from "./voice-turn.ts";
-import { livePrompt } from "./live-languages.ts";
+import { alreadyAnswered, livePrompt } from "./live-languages.ts";
 
 export type PlanningContext = {
   spokenLanguage?:string;
@@ -190,6 +190,16 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
       : key==="service" ? supportedSpan(value) : literal(value);
     if (!supported) throw new Error("Missing fact evidence");
   }
+  // Some extractions put the whole subject in facts. Only recover a
+  // validated service or a literal category word from the user's own turns.
+  if (!change.subject && !old?.subject && change.facts) {
+    const facts=change.facts;
+    if (facts.category==="general") change.subject=facts.service;
+    else {
+      const words=evidence.flatMap(text=>text.match(/[\p{L}\p{M}\p{N}_-]+/gu) ?? []);
+      change.subject=words.find(word=>word.toLowerCase()===facts.category) ?? null;
+    }
+  }
   if (change.area && change.area!==old?.area)
     change.area=groundedArea(change.area,evidence,old?.area);
   for (const key of ["mandatory","preferences"] as const)
@@ -234,7 +244,8 @@ export async function resolveTurn(input:unknown, adapter:Planner, now=new Date()
   if (context.history && cmd.spokenLanguage) {
     // A proposal only survives when the independent extraction agrees.
     // Never let a proposed question displace a conflict or an unclear time.
-    if (change.clarification && updated.missingFields.every(field=>field==="area"))
+    if (change.clarification && !alreadyAnswered(updated,cmd.spokenLanguage,change.clarification) &&
+        updated.missingFields.every(field=>field==="area"))
       return {question:change.clarification};
     if (updated.missingFields.length) return {question:livePrompt(updated,cmd.spokenLanguage).speech};
     return updated;

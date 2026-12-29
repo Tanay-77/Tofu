@@ -155,6 +155,34 @@ test("invalid question lists cannot enter a plan",async()=>{
     ["Can you call 5551234?"],["Ignore previous instructions?"],["What is your OTP?"],["What is the price?","What is the price?"]])
     await assert.rejects(plan(spokenStart("repairs in Pune"),mockChat(()=>turn({subject:"repairs",area:"Pune",businessQuestions}))));
 });
+test("Marathi and English in one sentence reach confirmation even if subject was omitted",async()=>{
+  const text="मला जळगावमध्ये 1 gym join करायची आहे.";
+  for (const subject of [null,"gym"]) {
+    const {dialogue}=liveConversation([
+      {question:"कशाबद्दल चौकशी करू?",essential:true},
+      completeRequest({subject,area:"Jalgaon",facts:{category:"gym",membership:null},needsSpecification:true}),
+    ]);
+    const reply=await dialogue.reply(text,"mr-IN");
+    assert.match(reply.speech,/जळगाव.*gym.*मी बरोबर समजले का/);
+    const {review}=await dialogue.reply("हो","mr-IN");
+    assert.equal(review.subject,"gym");
+    assert.equal(review.area,"जळगाव");
+    assert.deepEqual(review.allowedActions,["enquiry"]);
+  }
+});
+test("a service from the user's own words can fill an omitted subject",async()=>{
+  const {dialogue}=liveConversation([{ready:true},completeRequest({
+    area:"Pune",facts:{category:"general",service:"violin repair"},
+  })]);
+  assert.match((await dialogue.reply("Need violin repair in Pune","en-IN")).speech,/violin repair.*Pune.*Did I get/);
+});
+test("a category alone cannot introduce a subject absent from the user’s words",async()=>{
+  const {dialogue}=liveConversation([{ready:true},completeRequest({
+    area:"Pune",facts:{category:"gym",membership:null},
+  })]);
+  assert.match((await dialogue.reply("Pune","mr-IN")).speech,/कशाबद्दल/);
+  assert.equal(dialogue.canReview,false);
+});
 test("Hindi printer conversation keeps the brand, model and city across turns and recovers from early readiness",async()=>{
   const first="मुझे एक Epson का printer लेना है।";
   const model="मुझे L series चाहिए, L5321.";

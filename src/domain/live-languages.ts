@@ -1,6 +1,6 @@
 import type { Enquiry } from "./enquiry.ts";
 import type { Language } from "./speech.ts";
-import { copyFor, subjectOf, voiceTurn } from "./voice-turn.ts";
+import { copyFor, phraseKey, subjectOf, voiceTurn } from "./voice-turn.ts";
 
 type Copy = {
   questions: Record<Exclude<Enquiry["missingFields"][number],"detail">,string>;
@@ -151,6 +151,13 @@ export function introduction(text:string,language:LiveLanguage) {
 }
 export function regionalCopy(language:LiveLanguage) {
   return language==="en-IN" || language==="hi-IN" || language==="mr-IN" ? undefined : regional[language];
+}
+
+export function alreadyAnswered(plan:Enquiry,language:LiveLanguage,question:string) {
+  const {questions}=regionalCopy(language) ?? copyFor(language as Language);
+  const key=phraseKey(question);
+  return (!!plan.subject && key===phraseKey(questions.subject)) ||
+    (!!plan.area && key===phraseKey(questions.area));
 }
 
 export function livePrompt(plan:Enquiry,language:LiveLanguage) {
