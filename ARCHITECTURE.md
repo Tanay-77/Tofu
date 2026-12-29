@@ -137,9 +137,9 @@ Names below are proposed server environment variables. Keep all keys out of brow
 | Stage | Required configuration |
 | --- | --- |
 | Demo | TOFU_MODE defaults to demo. Live calling defaults off. |
-| Supabase persistence | SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY used on the server with the user's session. SUPABASE_SECRET_KEY only for privileged backend jobs if needed. Keep migration credentials separate. |
+| Supabase persistence | The hosted pilot uses SUPABASE_URL and SUPABASE_SECRET_KEY on the server. Keep migration credentials separate. |
 | Live reasoning | SARVAM_API_KEY with chat access and a supported model selected at integration time. |
-| Live discovery | GOOGLE_PLACES_API_KEY restricted to the enabled Places API (New) and applicable server restrictions, with billing and quotas configured. Substitute the selected provider's credentials if changed. |
+| Live discovery | The private directory uses TOFU_DIRECTORY_FILE. No third-party search key is required. |
 | Live voice | Provisioned Sarvam Voice Agents access, configured agent, outbound-enabled phone connection and number. Verify required identifiers, authentication and event verification credentials for the chosen integration before naming settings. Require TOFU_MODE=live and TOFU_LIVE_CALLS_ENABLED=true in addition to all dispatch checks. |
 
 **Dependency plan**

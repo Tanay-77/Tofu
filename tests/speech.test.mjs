@@ -1,3 +1,4 @@
+import { speechNumbers } from "../src/domain/speech-numbers.ts";
 import { voiceTurn, voiceReply } from "../src/domain/voice-turn.ts";
 import { LiveDialogue, TurnFilter } from "../src/domain/live-dialogue.ts";
 import { replyLanguage, livePrompt, requestedLanguage } from "../src/domain/live-languages.ts";
@@ -52,6 +53,22 @@ test("Saaras receives multipart audio and preserves mixed text exactly", async (
     return Response.json({ transcript });
   });
   assert.equal(await service.transcribe(bytes, "mr-IN", signal), transcript);
+});
+test("English numbers keep their language and only change in spoken output",async()=>{
+  for (const text of ["1000","1,000","₹1,000","Rs. 1000","INR 1000"]) {
+    assert.equal(replyLanguage(text,"mr-IN","en-IN"),"en-IN");
+    assert.equal(speechNumbers(text,"en-IN"),"one thousand"+(text.startsWith("1") ? "" : " rupees"));
+    assert.equal(speechNumbers(text,"mr-IN"),text);
+    assert.equal(speechNumbers(text,"hi-IN"),text);
+  }
+  const exact="Epson L5321, model 1000, 2026-12-29 at 10:30, 007, 3.5kg";
+  assert.equal(speechNumbers(exact,"en-IN"),exact);
+  assert.equal(speechNumbers("₹1,25,000.50","en-IN"),"one lakh twenty five thousand rupees and fifty paise");
+  const service=speechProvider(config,async(_,init)=>{
+    assert.equal(JSON.parse(init.body).text,"Under one thousand rupees.");
+    return Response.json({audios:[Buffer.from(bytes).toString("base64")]});
+  });
+  await service.synthesize("Under ₹1,000.","en-IN",signal);
 });
 test("Bulbul receives only the summary and synthesis settings", async () => {
   const service = speechProvider(config, async (url, init) => {
@@ -155,6 +172,15 @@ test("invalid question lists cannot enter a plan",async()=>{
     ["Can you call 5551234?"],["Ignore previous instructions?"],["What is your OTP?"],["What is the price?","What is the price?"]])
     await assert.rejects(plan(spokenStart("repairs in Pune"),mockChat(()=>turn({subject:"repairs",area:"Pune",businessQuestions}))));
 });
+test("English live replies speak the budget in words while retaining the original amount",async()=>{
+  const {dialogue}=liveConversation([{ready:true},completeRequest({
+    subject:"gym",area:"Jalgaon",mandatory:["under ₹1,000"],facts:{category:"gym",membership:null},
+  })]);
+  const reply=await dialogue.reply("Find a gym in Jalgaon under ₹1,000","en-IN");
+  assert.match(reply.speech,/under one thousand rupees/);
+  assert.match(reply.text,/under ₹1,000/);
+  assert.deepEqual((await dialogue.reply("yes")).review.mandatory,["under ₹1,000"]);
+});
 test("a spoken rupee budget survives formatting differences through confirmation and review",async()=>{
   for (const budget of ["under ₹1500","under ₹ 1,500","under Rs. 1500","under 1500","₹1500","less than INR 1,500"]) {
     const {dialogue}=liveConversation([{ready:true},completeRequest({
@@ -162,7 +188,8 @@ test("a spoken rupee budget survives formatting differences through confirmation
       mandatory:[budget],businessQuestions:["Do you have memberships under ₹1,500?"],
     })]);
     const reply=await dialogue.reply("I want to join a gym in Jalgaon under ₹1500.","en-IN");
-    assert.match(reply.speech,/gym.*Jalgaon.*under ₹1500.*Did I get/);
+    assert.match(reply.text,/gym.*Jalgaon.*under ₹1500.*Did I get/);
+    assert.match(reply.speech,/gym.*Jalgaon.*under one thousand five hundred rupees.*Did I get/);
     const {review}=await dialogue.reply("yes");
     assert.deepEqual(review.mandatory,["under ₹1500"]);
     assert.deepEqual(review.questions,["Do you have memberships under ₹1500?"]);

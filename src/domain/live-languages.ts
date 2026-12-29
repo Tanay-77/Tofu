@@ -116,6 +116,8 @@ export const languageAcknowledgement:Record<LiveLanguage,string> = {
   "te-IN":"తప్పకుండా! తెలుగులో మాట్లాడుకుందాం.",
 };
 export function replyLanguage(text:string,detected:string|null,previous:LiveLanguage):LiveLanguage {
+  // A numeric answer has no reliable spoken-language signal of its own.
+  if (/^(?:₹|rs\.?|inr)?\s*[\d,]+(?:\.\d+)?[.!?]?$/iu.test(text.trim())) return previous;
   // A recognizer can attach the previous turn's language to a clear
   // English sentence. Names and product codes alone are weak evidence.
   const englishSentence=/\b(?:can|could|would|will|do|did|are)\s+(?:you|we|i|they|there)\b|\b(?:i|we)\s+(?:want|need|would|am|are|have|like)\b|\b(?:find|show|get|tell|help)\s+(?:me|us|a|an|the)\b|\b(?:what|where|when|how|which)\s+(?:is|are|do|can|much|many|does|time)\b/i;

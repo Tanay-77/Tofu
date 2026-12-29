@@ -1,3 +1,4 @@
+import { speechNumbers } from "./speech-numbers.ts";
 import type { Enquiry, FollowUp, SpokenReply, VoiceHistory } from "./enquiry.ts";
 import { PlanningUnavailable } from "./planning-error.ts";
 import type { Language } from "./speech.ts";
@@ -112,7 +113,7 @@ export class LiveDialogue {
     this.lastPrompt=key;
     if (this.plan && !this.plan.missingFields.length && !next.retry &&
         next.text.endsWith(livePrompt(this.plan,this.current).text)) this.readBack=this.plan;
-    return next;
+    return {...next,speech:speechNumbers(next.speech,this.current)};
   }
 
   private async advance(text:string,detected:LiveLanguage):Promise<Exclude<Reply,{review:Enquiry}>> {

@@ -54,6 +54,8 @@ Say “मुझे एक Epson का printer लेना है।” Answer
 
 Try “Find someone who can repair an old sewing machine in Jalgaon and check inspection fees.” After the readback, say yes and check that the business questions cover repairs and inspection fees in the selected business language. Stop at review. This verifies the general enquiry path even if the directory has no matching business.
 
+In English, try “Find a gym in Jalgaon under ₹1,000.” Listen for “one thousand rupees” and check the caption and review still show the amount in digits. A number alone keeps the previous reply language.
+
 Try “Check the price of an Epson L5321 in Jalgaon.” Expect a readback without a question about intended use or budget. Compare “Find badminton courts in Pune” with “Check a badminton court in Pune tomorrow at seven.” Only the specific slot needs time clarification. Duration matters if the business needs it to quote availability. For a custom quote, Tofu may ask for a necessary measurement or quantity.
 
 Only the application's readback of a validated plan enables **Review enquiry**. Say “हाँ” or tap the button while it is visible. Both paths close the room and open review without dialing. A yes given earlier helps complete the enquiry and cannot approve it. If the model starts confirming an enquiry during collection, the server can request facts only within the same 20-second deadline. Delivery times and availability are requests to check with a business.
